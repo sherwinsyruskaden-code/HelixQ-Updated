@@ -4,7 +4,7 @@ Honest state of the repository. Every claim here is backed by something in the t
 command recorded in [docs/phase0/verification.md](docs/phase0/verification.md) or
 [docs/DATA_AUDIT.md](docs/DATA_AUDIT.md). Nothing is described as working on the strength of intent.
 
-**Phase: 8 (frozen-test evaluation, statistics, uncertainty, explanation) complete; Phase 7 GNN gate (failed) before it; Phase 6 ESM-2 before it; Phase 5 neural baselines before it; Davis and KIBA classical baselines (Phases 3-4) before it. Validation-split results only; the test folds are sealed until Phase 8.**
+**Phase: 9 (Streamlit app on real checkpoints) complete; Phase 8 frozen-test evaluation before it; Phase 7 GNN gate (failed) before it; Phase 6 ESM-2 before it; Phase 5 neural baselines before it; Davis and KIBA classical baselines (Phases 3-4) before it. Validation-split results only; the test folds are sealed until Phase 8.**
 
 ## Implemented and verified
 
@@ -32,6 +32,7 @@ command recorded in [docs/phase0/verification.md](docs/phase0/verification.md) o
 | Frozen ESM-2 35M (and 150M comparison) embeddings: pinned safetensors, hash-verified, overlap-windowed for long sequences, cached | `src/affinitylens/features/esm.py`, `scripts/fetch_esm2.py`, `tests/unit/test_esm_pooling.py`, [docs/ESM2.md](docs/ESM2.md) |
 | Pure-PyTorch GIN drug encoder and capacity-matched gate (failed on both datasets) | `src/affinitylens/models/gnn.py`, `src/affinitylens/features/graph.py`, [docs/GNN.md](docs/GNN.md), ADR 0008 |
 | Evaluation lock, crossed entity bootstrap, split-conformal, TreeSHAP and error analysis on sealed test folds | `src/affinitylens/{train/evaluate,train/final_report,stats,uncertainty,explain}`, `reports/final/`, [docs/FINAL_RESULTS.md](docs/FINAL_RESULTS.md) |
+| Streamlit app: regime-aware prediction from registry-selected five-fold checkpoints, real test tables; row choice from validation only | `app/streamlit_app.py`, `src/affinitylens/{registry,infer}`, `reports/final/registry.json`, `tests/data/test_phase9_real.py` |
 
 Test suite at Phase 3: see the verification line in the Phase 3 commit message and CI; Phase 2 tag: **193 passed, 0 failed** (unit + leakage harness + stack + gpu +
 real-data assertions, run locally with the `ml` layer and `data/raw` present). CI runs the same
@@ -54,7 +55,6 @@ Everything scientific. In phase order:
 
 | Phase | Scope |
 | --- | --- |
-| 9 | Streamlit demo |
 | 10 | Release |
 
 The Davis and KIBA datasets have been acquired and audited (Phase 1). **No pretrained model has been downloaded.** Davis and KIBA classical baselines are trained and scored on validation splits only; no test-set result exists. There are no
@@ -144,3 +144,12 @@ placeholder models and no fabricated metrics anywhere in this repository.
 4. **Davis cold-drug/scaffold gains over additive bias are weak** (only the two-tower is separable).
 5. **Tag note:** `v0.8-evaluation` was pushed while the Phase 8 commit had failed its hooks, so it points at
    the Phase 7 commit `c15cde5`. The correct Phase 8 tag is `v0.8.1-evaluation`. Tags are never moved.
+
+## Open issues carried out of Phase 9
+
+1. **The app needs local artefacts** (`data/processed`, `runs/models`, `runs/predictions`); they are git-ignored
+   and rebuilt by the commands in the README. It shows an error, never placeholder output, if they are missing.
+2. **Regime is inferred by exact InChIKey-block / sequence membership**; a near-identical but not
+   identical entity is treated as new (conservative).
+3. **The 90 % interval is a regime-average half-width**, not per-pair adaptive, and the five fold
+   checkpoints each saw only 80 % of the data.

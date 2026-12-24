@@ -1,4 +1,8 @@
-"""Inference module used by the demo application.
+"""Inference for arbitrary (SMILES, sequence) pairs from saved checkpoints.
 
-Status: PLANNED (Phase 9). Nothing is implemented in this package yet.
+Status: IMPLEMENTED (Phase 9).
 """
+
+from affinitylens.infer.predict import Predictor, QueryError, regime_for
+
+__all__ = ["Predictor", "QueryError", "regime_for"]

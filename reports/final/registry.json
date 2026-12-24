@@ -1,0 +1,277 @@
+{
+  "selection": "lowest mean validation primary metric; test results attached for display only",
+  "davis": {
+    "random_pair": {
+      "row": "twotower_esm",
+      "validation_primary": 0.46871724848459007,
+      "validation_scores": {
+        "ridge": 0.7280319571838565,
+        "xgb": 0.5478410834081976,
+        "mlp": 0.4876405413590662,
+        "twotower": 0.47338360647171723,
+        "xgb_esm": 0.5329262404229442,
+        "mlp_esm": 0.49899509604892706,
+        "twotower_esm": 0.46871724848459007
+      },
+      "test_primary_ci": [
+        0.47992228196511866,
+        0.42928750938527893,
+        0.5292894354309806
+      ],
+      "conformal_half_width_90": 1.1936746981038049,
+      "conformal_empirical_coverage_90": 0.8949041095890411,
+      "checkpoints": [
+        "models/davis/twotower_esm/random_pair_fold0",
+        "models/davis/twotower_esm/random_pair_fold1",
+        "models/davis/twotower_esm/random_pair_fold2",
+        "models/davis/twotower_esm/random_pair_fold3",
+        "models/davis/twotower_esm/random_pair_fold4"
+      ]
+    },
+    "cold_drug": {
+      "row": "twotower",
+      "validation_primary": 0.7721788786102681,
+      "validation_scores": {
+        "ridge": 0.8554379704241626,
+        "xgb": 0.824429816813331,
+        "mlp": 0.7883179363981069,
+        "twotower": 0.7721788786102681,
+        "xgb_esm": 0.8356989183482572,
+        "mlp_esm": 0.7921125296488521,
+        "twotower_esm": 0.780435473327776
+      },
+      "test_primary_ci": [
+        0.7621099004429636,
+        0.6749757760571549,
+        0.856931486061706
+      ],
+      "conformal_half_width_90": 1.8773966354987173,
+      "conformal_empirical_coverage_90": 0.8812054794520547,
+      "checkpoints": [
+        "models/davis/twotower/cold_drug_fold0",
+        "models/davis/twotower/cold_drug_fold1",
+        "models/davis/twotower/cold_drug_fold2",
+        "models/davis/twotower/cold_drug_fold3",
+        "models/davis/twotower/cold_drug_fold4"
+      ]
+    },
+    "scaffold": {
+      "row": "mlp_esm",
+      "validation_primary": 0.7657247167190977,
+      "validation_scores": {
+        "ridge": 0.8216908894906603,
+        "xgb": 0.7862265779593276,
+        "mlp": 0.7667900019095824,
+        "twotower": 0.7687801444831756,
+        "xgb_esm": 0.7950217102806411,
+        "mlp_esm": 0.7657247167190977,
+        "twotower_esm": 0.7766425149143629
+      },
+      "test_primary_ci": [
+        0.8182119361025544,
+        0.7044883616843678,
+        0.9329521211124981
+      ],
+      "conformal_half_width_90": 2.04386960347819,
+      "conformal_empirical_coverage_90": 0.8804383561643836,
+      "checkpoints": [
+        "models/davis/mlp_esm/scaffold_fold0",
+        "models/davis/mlp_esm/scaffold_fold1",
+        "models/davis/mlp_esm/scaffold_fold2",
+        "models/davis/mlp_esm/scaffold_fold3",
+        "models/davis/mlp_esm/scaffold_fold4"
+      ]
+    },
+    "cold_protein": {
+      "row": "mlp_esm",
+      "validation_primary": 0.7193306351591844,
+      "validation_scores": {
+        "ridge": 0.8236598454499356,
+        "xgb": 0.7864314315597533,
+        "mlp": 0.7792271414770886,
+        "twotower": 0.7710955956635885,
+        "xgb_esm": 0.732959665052616,
+        "mlp_esm": 0.7193306351591844,
+        "twotower_esm": 0.7248975207217501
+      },
+      "test_primary_ci": [
+        0.74818482293486,
+        0.6408255755784708,
+        0.8636242579257533
+      ],
+      "conformal_half_width_90": 2.063997320461761,
+      "conformal_empirical_coverage_90": 0.9061917808219178,
+      "checkpoints": [
+        "models/davis/mlp_esm/cold_protein_fold0",
+        "models/davis/mlp_esm/cold_protein_fold1",
+        "models/davis/mlp_esm/cold_protein_fold2",
+        "models/davis/mlp_esm/cold_protein_fold3",
+        "models/davis/mlp_esm/cold_protein_fold4"
+      ]
+    },
+    "cold_both": {
+      "row": "mlp_esm",
+      "validation_primary": 0.8344822788387198,
+      "validation_scores": {
+        "ridge": 0.9070598130259452,
+        "xgb": 0.8580546739300899,
+        "mlp": 0.8492223342728528,
+        "twotower": 0.8513390419711703,
+        "xgb_esm": 0.8597182936565746,
+        "mlp_esm": 0.8344822788387198,
+        "twotower_esm": 0.8372120387510862
+      },
+      "test_primary_ci": [
+        0.8489472409418711,
+        0.7230170294860044,
+        0.9842775493275469
+      ],
+      "conformal_half_width_90": 2.3336984716604716,
+      "conformal_empirical_coverage_90": 0.878668171557562,
+      "checkpoints": [
+        "models/davis/mlp_esm/cold_both_fold0",
+        "models/davis/mlp_esm/cold_both_fold1",
+        "models/davis/mlp_esm/cold_both_fold2",
+        "models/davis/mlp_esm/cold_both_fold3",
+        "models/davis/mlp_esm/cold_both_fold4"
+      ]
+    }
+  },
+  "kiba": {
+    "random_pair": {
+      "row": "mlp",
+      "validation_primary": 0.3981546104812709,
+      "validation_scores": {
+        "ridge": 0.6259222682861509,
+        "xgb": 0.44039900362330286,
+        "mlp": 0.3981546104812709,
+        "twotower": 0.40800275301940536,
+        "xgb_esm": 0.4337784935591801,
+        "mlp_esm": 0.4094781043927124,
+        "twotower_esm": 0.40755822580718143
+      },
+      "test_primary_ci": [
+        0.39947664533319033,
+        0.3800344328554393,
+        0.41939520473016456
+      ],
+      "conformal_half_width_90": 0.6109788319718753,
+      "conformal_empirical_coverage_90": 0.9000625771644089,
+      "checkpoints": [
+        "models/kiba/mlp/random_pair_fold0",
+        "models/kiba/mlp/random_pair_fold1",
+        "models/kiba/mlp/random_pair_fold2",
+        "models/kiba/mlp/random_pair_fold3",
+        "models/kiba/mlp/random_pair_fold4"
+      ]
+    },
+    "cold_drug": {
+      "row": "xgb",
+      "validation_primary": 0.5953084183845156,
+      "validation_scores": {
+        "ridge": 0.8995293008902021,
+        "xgb": 0.5953084183845156,
+        "mlp": 0.6033580191212178,
+        "twotower": 0.5957973443914557,
+        "xgb_esm": 0.5983945439839761,
+        "mlp_esm": 0.60587128734423,
+        "twotower_esm": 0.5972320650473473
+      },
+      "test_primary_ci": [
+        0.5841940354154812,
+        0.5508743865268361,
+        0.6169316442019777
+      ],
+      "conformal_half_width_90": 0.9102937697833984,
+      "conformal_empirical_coverage_90": 0.897288886633856,
+      "checkpoints": [
+        "models/kiba/xgb/cold_drug_fold0",
+        "models/kiba/xgb/cold_drug_fold1",
+        "models/kiba/xgb/cold_drug_fold2",
+        "models/kiba/xgb/cold_drug_fold3",
+        "models/kiba/xgb/cold_drug_fold4"
+      ]
+    },
+    "scaffold": {
+      "row": "xgb_esm",
+      "validation_primary": 0.6856523943095676,
+      "validation_scores": {
+        "ridge": 1.01681307676242,
+        "xgb": 0.6874327000494729,
+        "mlp": 0.7021432764554285,
+        "twotower": 0.689006489982577,
+        "xgb_esm": 0.6856523943095676,
+        "mlp_esm": 0.7075863642906064,
+        "twotower_esm": 0.690797309180515
+      },
+      "test_primary_ci": [
+        0.6507351438647393,
+        0.6143139174348425,
+        0.6862700128576549
+      ],
+      "conformal_half_width_90": 1.0715921454173831,
+      "conformal_empirical_coverage_90": 0.9042146565866693,
+      "checkpoints": [
+        "models/kiba/xgb_esm/scaffold_fold0",
+        "models/kiba/xgb_esm/scaffold_fold1",
+        "models/kiba/xgb_esm/scaffold_fold2",
+        "models/kiba/xgb_esm/scaffold_fold3",
+        "models/kiba/xgb_esm/scaffold_fold4"
+      ]
+    },
+    "cold_protein": {
+      "row": "twotower",
+      "validation_primary": 0.6344922205969322,
+      "validation_scores": {
+        "ridge": 0.7238390590728985,
+        "xgb": 0.6566686956938428,
+        "mlp": 0.6515578874285394,
+        "twotower": 0.6344922205969322,
+        "xgb_esm": 0.648331529955812,
+        "mlp_esm": 0.6654401702918764,
+        "twotower_esm": 0.6553104900872866
+      },
+      "test_primary_ci": [
+        0.6490444214147725,
+        0.6098772814518302,
+        0.6864372674974359
+      ],
+      "conformal_half_width_90": 0.9704370140068359,
+      "conformal_empirical_coverage_90": 0.8962741218056048,
+      "checkpoints": [
+        "models/kiba/twotower/cold_protein_fold0",
+        "models/kiba/twotower/cold_protein_fold1",
+        "models/kiba/twotower/cold_protein_fold2",
+        "models/kiba/twotower/cold_protein_fold3",
+        "models/kiba/twotower/cold_protein_fold4"
+      ]
+    },
+    "cold_both": {
+      "row": "twotower",
+      "validation_primary": 0.7160843206970811,
+      "validation_scores": {
+        "ridge": 0.9108322962925856,
+        "xgb": 0.7377459910027753,
+        "mlp": 0.7282064509433606,
+        "twotower": 0.7160843206970811,
+        "xgb_esm": 0.7459860245716843,
+        "mlp_esm": 0.7328004227777388,
+        "twotower_esm": 0.7177789926122972
+      },
+      "test_primary_ci": [
+        0.7396012121134421,
+        0.6964200878318184,
+        0.7848950814704277
+      ],
+      "conformal_half_width_90": 1.1402332619999025,
+      "conformal_empirical_coverage_90": 0.8945511730703842,
+      "checkpoints": [
+        "models/kiba/twotower/cold_both_fold0",
+        "models/kiba/twotower/cold_both_fold1",
+        "models/kiba/twotower/cold_both_fold2",
+        "models/kiba/twotower/cold_both_fold3",
+        "models/kiba/twotower/cold_both_fold4"
+      ]
+    }
+  }
+}

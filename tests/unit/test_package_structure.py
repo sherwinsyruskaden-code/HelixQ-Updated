@@ -13,12 +13,11 @@ IMPLEMENTED_SUBPACKAGES = [
     "stats",  # Phase 8
     "uncertainty",  # Phase 8
     "explain",  # Phase 8
+    "registry",  # Phase 9
+    "infer",  # Phase 9
 ]
 
-PLANNED_SUBPACKAGES = [
-    "registry",
-    "infer",
-]
+PLANNED_SUBPACKAGES = []
 
 
 @pytest.mark.parametrize("name", PLANNED_SUBPACKAGES)
