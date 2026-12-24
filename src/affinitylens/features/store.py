@@ -19,7 +19,7 @@ from affinitylens.features import drug as drug_features
 from affinitylens.features import protein as protein_features
 
 DRUG_FEATURES = ("morgan", "descriptors")
-PROTEIN_FEATURES = ("aac_dpc",)
+PROTEIN_FEATURES = ("aac_dpc", "esm2_35m", "esm2_150m")
 
 
 def _key(kind: str, payload: list[str], params: dict[str, object]) -> str:
@@ -59,6 +59,19 @@ def protein_matrix(proteins: pd.DataFrame, kind: str, cache_dir: Path) -> np.nda
     if kind == "aac_dpc":
         return _cached(
             cache_dir, kind, sequences, {}, lambda: protein_features.sequence_features(sequences)
+        )
+    if kind in ("esm2_35m", "esm2_150m"):
+        from affinitylens.features import esm
+
+        spec = esm.SPECS[kind]
+        params = {
+            "revision": spec.revision,
+            "window": esm.MAX_RESIDUES,
+            "stride": esm.STRIDE,
+            "pool": "mean-overlap-averaged",
+        }
+        return _cached(
+            cache_dir, kind, sequences, params, lambda: esm.esm2_embeddings(sequences, spec)
         )
     raise ValueError(f"unknown protein features {kind!r}; expected one of {PROTEIN_FEATURES}")
 

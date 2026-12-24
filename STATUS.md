@@ -4,7 +4,7 @@ Honest state of the repository. Every claim here is backed by something in the t
 command recorded in [docs/phase0/verification.md](docs/phase0/verification.md) or
 [docs/DATA_AUDIT.md](docs/DATA_AUDIT.md). Nothing is described as working on the strength of intent.
 
-**Phase: 5 (neural baselines) complete; Davis and KIBA classical baselines (Phases 3-4) before it. Validation-split results only; the test folds are sealed until Phase 8.**
+**Phase: 6 (ESM-2 embeddings) complete; Phase 5 neural baselines before it; Davis and KIBA classical baselines (Phases 3-4) before it. Validation-split results only; the test folds are sealed until Phase 8.**
 
 ## Implemented and verified
 
@@ -29,6 +29,7 @@ command recorded in [docs/phase0/verification.md](docs/phase0/verification.md) o
 | Features (Morgan counts, RDKit descriptors, AAC/DPC) with content-hash cache; metrics (regression, Davis censoring-aware protocols) | `src/affinitylens/{features,metrics}`, `tests/unit/test_features.py`, `tests/unit/test_metrics.py` |
 | Mean, additive-bias, ridge, XGBoost (legacy, exact-only, survival:aft) baselines with validation-only selection, resumable runs, MLflow | `src/affinitylens/{models,train}`, `configs/classical.yaml`, `tests/unit/test_models.py`, `tests/data/test_phase3_real.py`, [docs/BASELINES.md](docs/BASELINES.md) |
 | MLP and two-tower networks (bf16 autocast, Tobit censoring loss for Davis), validation-only | `src/affinitylens/models/neural.py`, `tests/unit/test_neural.py`, `configs/neural.yaml`, [docs/NEURAL.md](docs/NEURAL.md) |
+| Frozen ESM-2 35M (and 150M comparison) embeddings: pinned safetensors, hash-verified, overlap-windowed for long sequences, cached | `src/affinitylens/features/esm.py`, `scripts/fetch_esm2.py`, `tests/unit/test_esm_pooling.py`, [docs/ESM2.md](docs/ESM2.md) |
 
 Test suite at Phase 3: see the verification line in the Phase 3 commit message and CI; Phase 2 tag: **193 passed, 0 failed** (unit + leakage harness + stack + gpu +
 real-data assertions, run locally with the `ml` layer and `data/raw` present). CI runs the same
@@ -51,7 +52,6 @@ Everything scientific. In phase order:
 
 | Phase | Scope |
 | --- | --- |
-| 6 | Frozen ESM-2 (35M/150M) embeddings |
 | 7 | GNN, **conditional** on the validation gate |
 | 8 | Evaluation lock (outer test folds unsealed once), entity-level bootstrap, group-aware conformal |
 | 9 | Streamlit demo |
@@ -115,3 +115,15 @@ placeholder models and no fabricated metrics anywhere in this repository.
 2. **Neural gains over XGBoost are small and mostly inside fold spread on cold splits**; single seed.
 3. **Neural models need the optional `ml` layer (torch)**; they are absent from `MODEL_FAMILIES`
    and their tests are skipped in CI, which has no torch.
+
+## Open issues carried out of Phase 6
+
+1. **ESM-2 benefit is Davis cold-protein only** (about 0.05 `c_rmse`); none on KIBA. Davis has 442
+   kinases, so this does not support a general claim about proteins.
+2. **ESM-2 650M was not tried**; 150M showed no consistent gain over 35M.
+3. **The ESM repositories were listed under the `biohub` organisation** at download; digests and
+   revisions are pinned, but the upstream ownership change is unverified beyond that listing.
+4. **Weights and embeddings are git-ignored**; `scripts/fetch_esm2.py` recreates them.
+5. **Tag note:** `v0.6-esm2` was pushed by mistake while the Phase 6 commit had failed its lint hook,
+   so it points at the Phase 5 commit `9a86a1c`. Tags are never deleted or moved here; the correct
+   Phase 6 tag is `v0.6.1-esm2`.

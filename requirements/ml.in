@@ -4,8 +4,9 @@
 -c dev.lock
 
 torch                # CUDA build from PyPI; verified against the RTX 4060 Laptop GPU in WSL2
+transformers         # Phase 6: loads the frozen ESM-2 encoder (safetensors weights only)
 # Deliberately NOT here yet (ADR 0003): torch-geometric (Phase 7 -- see below),
-# transformers/ESM-2 (Phase 6), optuna, shap, captum (Phase 8), streamlit (Phase 9).
+# optuna, shap, captum (Phase 8), streamlit (Phase 9).
 #
 # torch-geometric is NOT pinned here. PyG 2.8.1, the newest release at Phase 0, calls
 # `torch.jit.script` at import time, which torch 2.16.0 removed, so `import torch_geometric`

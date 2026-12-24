@@ -1,0 +1,30 @@
+# Phase 6: the neural/xgboost rows with the AAC/DPC protein block replaced by frozen ESM-2 150M
+# embeddings (640-d, mean-pooled, overlap-averaged windows for > 1,022 residues). The drug block,
+# folds, grids, seed and selection are identical to configs/classical.yaml and neural.yaml, so the
+# only change is the protein representation.
+experiment: esm2_150m
+seed: 0
+features:
+  drug: [morgan, descriptors]
+  protein: [esm2_150m]
+selection:
+  davis: c_rmse
+  kiba: rmse
+rows:
+  xgb_esm150:
+    family: xgboost
+    label_mode: plain
+    grid: [{max_depth: 5}, {max_depth: 8}]
+  mlp_esm150:
+    family: mlp
+    label_mode: plain
+    grid: [{dropout: 0.1}, {dropout: 0.3}]
+  twotower_esm150:
+    family: twotower
+    label_mode: plain
+    grid: [{dropout: 0.1}, {dropout: 0.3}]
+  twotower_tobit_esm150:
+    family: twotower
+    label_mode: tobit
+    datasets: [davis]
+    grid: [{dropout: 0.1, sigma: 0.7}, {dropout: 0.1, sigma: 1.0}, {dropout: 0.3, sigma: 1.0}]
