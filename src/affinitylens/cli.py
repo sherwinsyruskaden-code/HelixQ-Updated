@@ -70,7 +70,7 @@ def _build_parser() -> argparse.ArgumentParser:
         help="restrict the audit to one dataset (repeatable; default: both)",
     )  # fmt: skip
     train = sub.add_parser("train", help="run model rows (validation only; test is sealed)")
-    train.add_argument("kind", choices=("baselines", "report"))
+    train.add_argument("kind", choices=("baselines", "report", "evaluate"))
     train.add_argument("--dataset", choices=("davis", "kiba"), required=True)
     train.add_argument("--config", default="configs/classical.yaml")
     train.add_argument("--row", action="append", default=None, help="restrict to rows")
@@ -166,6 +166,8 @@ def _run_train(args: argparse.Namespace) -> int:
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
     runs = Path(args.runs_dir)
+    if args.kind == "evaluate":
+        return _run_evaluate(args, runs)
     if args.kind == "report":
         from affinitylens.train.summary import collect, summarise, to_markdown
 
@@ -184,6 +186,19 @@ def _run_train(args: argparse.Namespace) -> int:
         tracking_uri=f"sqlite:///{(runs / 'mlflow.db').resolve()}",
     )
     print(f"{len(paths)} result files under {runs / 'results' / args.dataset}")
+    return 0
+
+
+def _run_evaluate(args: argparse.Namespace, runs: Path) -> int:
+    from affinitylens.train.evaluate import PRESPECIFIED_ROWS, open_lock, predict_all
+    from affinitylens.train.final_report import evaluate_dataset, write_report
+
+    open_lock(runs, PRESPECIFIED_ROWS)
+    data_dir = Path(args.data_dir)
+    rows = PRESPECIFIED_ROWS[args.dataset]
+    predict_all(args.dataset, data_dir=data_dir, runs_dir=runs, rows=rows)
+    result = evaluate_dataset(args.dataset, rows, data_dir=data_dir, runs_dir=runs)
+    print(write_report(result, Path("reports/final")))
     return 0
 
 

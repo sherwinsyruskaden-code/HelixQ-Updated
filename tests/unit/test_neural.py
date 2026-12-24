@@ -57,3 +57,31 @@ def test_tobit_does_not_penalise_censored_prediction_far_below_bound():
     pred = torch.tensor([0.0])
     loss = _loss("tobit", pred, torch.tensor([5.0]), torch.tensor([True]), 1.0)
     assert float(loss) < 1e-5
+
+
+def test_gnn_graphs_and_model_learn_a_structure_dependent_target(tmp_path):
+    from affinitylens.features.graph import ATOM_DIM, build_graphs
+    from affinitylens.models.gnn import GNNModel
+
+    g = build_graphs(["CCO", "c1ccccc1"])
+    assert g.x.shape == (9, ATOM_DIM)
+    assert g.n_mols == 2
+    assert len(g.edge_src) == 2 * (2 + 6)  # both directions of 2 + 6 bonds
+    assert set(g.node_mol.tolist()) == {0, 1}
+
+    task = _task()
+    # Give each synthetic drug a real molecule; the target depends on the drug's ring count.
+    smiles = ["C" * (i + 1) if i % 2 == 0 else "c1ccccc1" + "C" * i for i in range(12)]
+    object.__setattr__(task, "drug_smiles", tuple(smiles))
+    df = task.interactions
+    df["pkd"] = 5.0 + 2.0 * (df.di % 2) + 0.05 * np.random.default_rng(0).normal(size=len(df))
+    train, val = _split(task)
+    model = GNNModel(width=64, hidden=32, max_epochs=60, patience=10, batch_size=128)
+    model.fit(task, train, val)
+    pred = model.predict(task, val)
+    assert np.corrcoef(pred, task.labels(val))[0, 1] > 0.9
+    model.save(tmp_path / "g")
+    loaded = GNNModel.load(tmp_path / "g")
+    loaded._graphs = None
+    # bf16 + atomic index_add_ on GPU is not bit-deterministic; weights round-trip within noise.
+    assert loaded.predict(task, val) == pytest.approx(pred, abs=0.05)

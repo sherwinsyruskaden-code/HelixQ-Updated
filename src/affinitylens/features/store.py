@@ -100,6 +100,13 @@ class PairFeatures:
     def n_features(self) -> int:
         return int(self._drug.shape[1] + self._protein.shape[1])
 
+    def drug_entity(self, indices: np.ndarray) -> np.ndarray:
+        """Index of each interaction row's drug in the entity table (``drugs`` row order)."""
+        return self._drug_row[indices]
+
+    def protein_block(self, indices: np.ndarray) -> np.ndarray:
+        return self._protein[self._protein_row[indices]].astype(np.float32, copy=False)
+
     @property
     def n_drug_features(self) -> int:
         return int(self._drug.shape[1])

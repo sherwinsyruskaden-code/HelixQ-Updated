@@ -106,6 +106,10 @@ class NeuralModel(Model):
     def _s(self, name: str):
         return self.hparams.get(name, self.DEFAULTS[name])
 
+    @property
+    def n_params(self) -> int | None:
+        return None if self.net_ is None else sum(p.numel() for p in self.net_.parameters())
+
     @staticmethod
     def _device() -> torch.device:
         return torch.device("cuda" if torch.cuda.is_available() else "cpu")

@@ -38,6 +38,7 @@ def build_task(dataset: str, data_dir: Path, config: ExperimentConfig) -> TaskDa
         label_column=LABEL_COLUMN[dataset],
         censored_column="censored" if davis else None,
         kd_column="kd_nm" if davis else None,
+        drug_smiles=tuple(prepared.drugs["smiles_canonical"].tolist()),
     )
 
 

@@ -10,11 +10,11 @@ IMPLEMENTED_SUBPACKAGES = [
     "metrics",  # Phase 3
     "models",  # Phase 3
     "train",  # Phase 3
+    "stats",  # Phase 8
+    "uncertainty",  # Phase 8
 ]
 
 PLANNED_SUBPACKAGES = [
-    "stats",
-    "uncertainty",
     "explain",
     "registry",
     "infer",

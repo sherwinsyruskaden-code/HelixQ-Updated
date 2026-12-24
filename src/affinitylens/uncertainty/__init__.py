@@ -1,4 +1,8 @@
-"""Ensembles and group-aware conformal prediction (marginal coverage claims only).
+"""Split-conformal prediction intervals with empirical coverage reporting.
 
-Status: PLANNED (Phase 8). Nothing is implemented in this package yet.
+Status: IMPLEMENTED (Phase 8).
 """
+
+from affinitylens.uncertainty.conformal import conformal_quantile, coverage_report
+
+__all__ = ["conformal_quantile", "coverage_report"]

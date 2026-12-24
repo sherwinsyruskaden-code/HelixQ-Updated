@@ -105,11 +105,14 @@ def select_and_fit(
     sign = 1.0 if selection_metric in _LOWER_IS_BETTER else -1.0
     for point in spec.grid:
         hparams = dict(point)
-        if spec.family in ("xgboost", "mlp", "twotower"):
+        if spec.family in ("xgboost", "mlp", "twotower", "gnn"):
             hparams.setdefault("seed", seed)
         model = family(spec.label_mode, **hparams).fit(task, train, val)
         metrics = score(task, dataset, val, model.predict(task, val))
         trial: dict[str, Any] = {"hparams": hparams, "val": metrics}
+        n_params = getattr(model, "n_params", None)
+        if n_params is not None:
+            trial["n_params"] = n_params
         best_iter = getattr(model, "best_iteration_", None)
         if best_iter is not None:
             trial["best_iteration"] = best_iter

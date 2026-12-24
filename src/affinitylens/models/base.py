@@ -31,6 +31,7 @@ class TaskData:
     label_column: str
     censored_column: str | None = None
     kd_column: str | None = None
+    drug_smiles: tuple[str, ...] | None = None  # in PairFeatures drug-entity order
 
     def labels(self, rows: np.ndarray) -> np.ndarray:
         return self.interactions[self.label_column].to_numpy(dtype=np.float64)[rows]

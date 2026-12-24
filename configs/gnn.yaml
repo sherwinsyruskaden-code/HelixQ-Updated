@@ -1,0 +1,19 @@
+# Phase 7: GIN drug encoder vs a capacity-matched fingerprint two-tower, same ESM-2 35M protein
+# features, folds, seed and selection. Gate and rationale: docs/decisions/0008.
+experiment: gnn
+seed: 0
+features:
+  drug: [morgan, descriptors]   # used by the comparator only; the GNN reads molecular graphs
+  protein: [esm2_35m]
+selection:
+  davis: c_rmse
+  kiba: rmse
+rows:
+  gnn:
+    family: gnn
+    label_mode: plain
+    grid: [{dropout: 0.1}, {dropout: 0.3}]
+  twotower_matched:
+    family: twotower
+    label_mode: plain
+    grid: [{width: 128, dropout: 0.1}, {width: 128, dropout: 0.3}]

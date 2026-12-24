@@ -33,7 +33,8 @@ __all__ = [
 ]
 
 if find_spec("torch") is not None:
+    from affinitylens.models.gnn import GNNModel
     from affinitylens.models.neural import MLPModel, TwoTowerModel
 
-    MODEL_FAMILIES |= {"mlp": MLPModel, "twotower": TwoTowerModel}
-    __all__ += ["MLPModel", "TwoTowerModel"]
+    MODEL_FAMILIES |= {"mlp": MLPModel, "twotower": TwoTowerModel, "gnn": GNNModel}
+    __all__ += ["GNNModel", "MLPModel", "TwoTowerModel"]
