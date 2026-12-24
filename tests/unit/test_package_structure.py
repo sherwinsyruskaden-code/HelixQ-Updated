@@ -12,10 +12,10 @@ IMPLEMENTED_SUBPACKAGES = [
     "train",  # Phase 3
     "stats",  # Phase 8
     "uncertainty",  # Phase 8
+    "explain",  # Phase 8
 ]
 
 PLANNED_SUBPACKAGES = [
-    "explain",
     "registry",
     "infer",
 ]

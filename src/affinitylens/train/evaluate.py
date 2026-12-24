@@ -28,6 +28,7 @@ from affinitylens.train.runner import SPLIT_DESIGNS, build_task
 #: Feature configuration file for each ``record["phase"]`` value.
 CONFIG_FILES = {
     "classical": "configs/classical.yaml",
+    "phase3": "configs/classical.yaml",  # runs recorded before the tag used the config name
     "neural": "configs/neural.yaml",
     "esm2_35m": "configs/esm.yaml",
 }

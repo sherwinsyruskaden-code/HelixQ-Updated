@@ -4,7 +4,7 @@ Honest state of the repository. Every claim here is backed by something in the t
 command recorded in [docs/phase0/verification.md](docs/phase0/verification.md) or
 [docs/DATA_AUDIT.md](docs/DATA_AUDIT.md). Nothing is described as working on the strength of intent.
 
-**Phase: 7 (GNN gate: failed, GNN not carried forward) complete; Phase 6 ESM-2 before it; Phase 5 neural baselines before it; Davis and KIBA classical baselines (Phases 3-4) before it. Validation-split results only; the test folds are sealed until Phase 8.**
+**Phase: 8 (frozen-test evaluation, statistics, uncertainty, explanation) complete; Phase 7 GNN gate (failed) before it; Phase 6 ESM-2 before it; Phase 5 neural baselines before it; Davis and KIBA classical baselines (Phases 3-4) before it. Validation-split results only; the test folds are sealed until Phase 8.**
 
 ## Implemented and verified
 
@@ -31,6 +31,7 @@ command recorded in [docs/phase0/verification.md](docs/phase0/verification.md) o
 | MLP and two-tower networks (bf16 autocast, Tobit censoring loss for Davis), validation-only | `src/affinitylens/models/neural.py`, `tests/unit/test_neural.py`, `configs/neural.yaml`, [docs/NEURAL.md](docs/NEURAL.md) |
 | Frozen ESM-2 35M (and 150M comparison) embeddings: pinned safetensors, hash-verified, overlap-windowed for long sequences, cached | `src/affinitylens/features/esm.py`, `scripts/fetch_esm2.py`, `tests/unit/test_esm_pooling.py`, [docs/ESM2.md](docs/ESM2.md) |
 | Pure-PyTorch GIN drug encoder and capacity-matched gate (failed on both datasets) | `src/affinitylens/models/gnn.py`, `src/affinitylens/features/graph.py`, [docs/GNN.md](docs/GNN.md), ADR 0008 |
+| Evaluation lock, crossed entity bootstrap, split-conformal, TreeSHAP and error analysis on sealed test folds | `src/affinitylens/{train/evaluate,train/final_report,stats,uncertainty,explain}`, `reports/final/`, [docs/FINAL_RESULTS.md](docs/FINAL_RESULTS.md) |
 
 Test suite at Phase 3: see the verification line in the Phase 3 commit message and CI; Phase 2 tag: **193 passed, 0 failed** (unit + leakage harness + stack + gpu +
 real-data assertions, run locally with the `ml` layer and `data/raw` present). CI runs the same
@@ -53,7 +54,6 @@ Everything scientific. In phase order:
 
 | Phase | Scope |
 | --- | --- |
-| 8 | Evaluation lock (outer test folds unsealed once), entity-level bootstrap, group-aware conformal |
 | 9 | Streamlit demo |
 | 10 | Release |
 
@@ -134,3 +134,13 @@ placeholder models and no fabricated metrics anywhere in this repository.
    an untested hypothesis, not a refuted one.
 2. **KIBA GNN random_pair was not completed** (outside the gate; stopped to limit GPU heat, 87 C seen).
 3. **GPU bf16 index_add_ is not bit-deterministic**, so GNN predictions can differ by ~0.01 across loads.
+
+## Open issues carried out of Phase 8
+
+1. **Test folds are unsealed** (`runs/evaluation_lock.json`, local; digest and row set summarised in
+   FINAL_RESULTS). Further model selection on these folds would be invalid.
+2. **Single seed**; the bootstrap covers entity resampling only, not training variance.
+3. **Conformal coverage is empirical and sometimes ~0.87 vs nominal 0.90** on Davis.
+4. **Davis cold-drug/scaffold gains over additive bias are weak** (only the two-tower is separable).
+5. **Tag note:** `v0.8-evaluation` was pushed while the Phase 8 commit had failed its hooks, so it points at
+   the Phase 7 commit `c15cde5`. The correct Phase 8 tag is `v0.8.1-evaluation`. Tags are never moved.

@@ -1,4 +1,4 @@
-"""Attribution methods and their sanity checks.
+"""Test-set error analysis and TreeSHAP block attribution.
 
-Status: PLANNED (Phase 8). Nothing is implemented in this package yet.
+Status: IMPLEMENTED (Phase 8).
 """
