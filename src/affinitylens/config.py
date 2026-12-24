@@ -63,11 +63,27 @@ class TrackingSection(_Strict):
     experiment_name: str = Field(default="affinitylens", min_length=1)
 
 
+class SplitsSection(_Strict):
+    """Entity resolution and split construction (Phase 2).
+
+    ``min_seq_id`` and ``coverage`` are MMseqs2 clustering parameters. 0.4 identity over 0.8
+    coverage groups close homologues, so a cold-protein fold measures generalisation to an unseen
+    kinase family rather than to a near-duplicate of a training target.
+    """
+
+    n_folds: int = Field(default=5, ge=2, le=20)
+    val_fraction: float = Field(default=0.2, gt=0.0, lt=1.0)
+    min_seq_id: float = Field(default=0.4, gt=0.0, le=1.0)
+    coverage: float = Field(default=0.8, gt=0.0, le=1.0)
+    mmseqs_threads: int = Field(default=1, ge=1, le=64)
+
+
 class AffinityLensConfig(_Strict):
     config_version: Literal[1] = CONFIG_SCHEMA_VERSION
     project: ProjectSection
     paths: PathsSection = PathsSection()
     tracking: TrackingSection = TrackingSection()
+    splits: SplitsSection = SplitsSection()
 
     def resolved_path(
         self, key: Literal["data_dir", "runs_dir", "reports_dir"], root: Path

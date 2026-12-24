@@ -42,6 +42,10 @@ Davis et al. (2011).
 **KIBA** stores a KIBA score: minimum 0.0, maximum 17.200179498, 2,884 distinct values,
 mean 11.7199, SD 0.8369, quartiles p25 11.2000 / p50 11.5000 / p75 11.9239.
 
+> **Update (Phase 2):** the two open items in section 3 are now resolved by ChEMBL per-measurement
+> relations: all 20,931 ceiling entries are censored (none genuine) and the 4 dropped compounds are
+> identified. See [SPLITS.md](SPLITS.md) section 1. The text below records the Phase 1 position.
+
 ## 3. Davis censoring investigation
 
 ### What the primary source says (VERIFIED)

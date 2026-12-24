@@ -92,6 +92,8 @@ def test_hash_matches_an_independent_computation(default_config_path: Path) -> N
         '{"config_version":1,'
         '"paths":{"data_dir":"data","reports_dir":"reports","runs_dir":"runs"},'
         '"project":{"name":"affinitylens","seed":0},'
+        '"splits":{"coverage":0.8,"min_seq_id":0.4,"mmseqs_threads":1,'
+        '"n_folds":5,"val_fraction":0.2},'
         '"tracking":{"experiment_name":"affinitylens","tracking_uri":"sqlite:///runs/mlflow.db"}}'
     )
     expected = hashlib.sha256(canonical.encode("utf-8")).hexdigest()

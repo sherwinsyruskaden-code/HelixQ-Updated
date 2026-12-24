@@ -97,6 +97,14 @@ Recorded because they are not reversible from these bytes:
 * KIBA scores are negated and shifted relative to Tang et al.; the shift constant is not recoverable
   from the transformed matrix.
 
+## Phase 2 addition: ChEMBL per-measurement records (Davis)
+
+* **Source:** EMBL-EBI ChEMBL REST API, document `CHEMBL1908390`, 32 pages / 31,824 Kd records.
+* **Retrieved:** 2026-12-24 with `scripts/fetch_chembl_davis.sh`; page digests in
+  `data/raw/chembl_davis/SHA256SUMS`. **Licence:** CC BY-SA 3.0 (attribution, share-alike); pages are
+  not committed.
+* **Use:** only to establish which Davis ceiling entries are censored (`docs/SPLITS.md` §1).
+
 ## Known limitations
 
 * Davis identifiers encode mutations and phosphorylation that the supplied sequences do not: 442

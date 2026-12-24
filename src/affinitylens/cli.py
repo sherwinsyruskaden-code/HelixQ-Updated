@@ -48,6 +48,7 @@ def _build_parser() -> argparse.ArgumentParser:
         ("verify", "check every raw file against its pinned SHA-256"),
         ("manifest", "write data/MANIFEST.json from the files on disk"),
         ("audit", "print the data-quality audit as JSON"),
+        ("prepare", "resolve entities, build splits, audit leakage, write data/processed"),
     ):
         p = data_sub.add_parser(name, help=helptext)
         p.add_argument(
@@ -56,6 +57,14 @@ def _build_parser() -> argparse.ArgumentParser:
     data_sub.choices["manifest"].add_argument(
         "--out", default="data/MANIFEST.json", help="manifest destination"
     )
+    prep = data_sub.choices["prepare"]
+    prep.add_argument("--config", default="configs/default.yaml", help="configuration file")
+    prep.add_argument("--out", default="data/processed", help="output directory")
+    prep.add_argument("--seed", type=int, default=None, help="override project.seed")
+    prep.add_argument(
+        "--dataset", choices=("davis", "kiba"), action="append", default=None,
+        help="restrict to one dataset (repeatable; default: both)",
+    )  # fmt: skip
     data_sub.choices["audit"].add_argument(
         "--dataset", choices=("davis", "kiba"), action="append", default=None,
         help="restrict the audit to one dataset (repeatable; default: both)",
@@ -123,6 +132,9 @@ def _run_data_command(args: argparse.Namespace) -> int:
             return 2
         return 0
 
+    if args.data_command == "prepare":
+        return _prepare(args, raw_dir)
+
     datasets = args.dataset or ["davis", "kiba"]
     try:
         verify(raw_dir)
@@ -131,6 +143,39 @@ def _run_data_command(args: argparse.Namespace) -> int:
         return 2
     reports = [audit_dataset(load(name, raw_dir), _LABEL_COLUMNS[name]) for name in datasets]
     print(json.dumps(reports, indent=2, sort_keys=True))
+    return 0
+
+
+def _prepare(args: argparse.Namespace, raw_dir: Path) -> int:
+    from affinitylens.data.leakage import InvariantViolationError
+    from affinitylens.data.manifest import DataIntegrityError
+    from affinitylens.data.prepare import prepare_dataset
+
+    try:
+        config = load_config(args.config, [])
+    except ConfigError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    seed = config.project.seed if args.seed is None else args.seed
+    splits = config.splits
+    for name in args.dataset or ["davis", "kiba"]:
+        try:
+            result = prepare_dataset(
+                name,
+                raw_dir=raw_dir,
+                output_dir=Path(args.out),
+                seed=seed,
+                n_folds=splits.n_folds,
+                val_fraction=splits.val_fraction,
+                min_seq_id=splits.min_seq_id,
+                coverage=splits.coverage,
+                mmseqs_threads=splits.mmseqs_threads,
+            )
+        except (DataIntegrityError, InvariantViolationError) as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
+        rows = result.manifest["rows"]
+        print(f"{name}: prepared {rows} -> {result.output_dir}")
     return 0
 
 

@@ -14,3 +14,10 @@ paths:
 tracking:
   tracking_uri: sqlite:///runs/mlflow.db
   experiment_name: affinitylens
+
+splits:
+  n_folds: 5
+  val_fraction: 0.2
+  min_seq_id: 0.4      # MMseqs2 clustering identity for cold-protein grouping
+  coverage: 0.8
+  mmseqs_threads: 1    # single-threaded: parallel runs can reorder cluster representatives

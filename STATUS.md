@@ -4,7 +4,7 @@ Honest state of the repository. Every claim here is backed by something in the t
 command recorded in [docs/phase0/verification.md](docs/phase0/verification.md) or
 [docs/DATA_AUDIT.md](docs/DATA_AUDIT.md). Nothing is described as working on the strength of intent.
 
-**Phase: 1 (data acquisition, provenance and curation audit) complete. No models, no results.**
+**Phase: 2 (entity resolution, leakage auditing, splits) complete. No models, no results.**
 
 ## Implemented and verified
 
@@ -23,8 +23,11 @@ command recorded in [docs/phase0/verification.md](docs/phase0/verification.md) o
 | Long-format loaders preserving original identifiers, units and measurement variants | `src/affinitylens/data/loaders.py`, `tests/unit/test_data_loaders.py` |
 | Data-quality audit: dimensions, duplicates, label distributions, entity conflicts, ceiling evidence | `src/affinitylens/data/audit.py`, `tests/unit/test_data_audit.py` |
 | Verified findings on the real files, locked as regression tests | `tests/data/test_real_datasets.py` (marker `data`), `docs/DATA_AUDIT.md` |
+| Davis censoring established from ChEMBL per-measurement relations (20,931/20,931 ceiling entries censored) | `src/affinitylens/data/chembl.py`, `tests/unit/test_chembl.py`, `docs/SPLITS.md` §1 |
+| Entity resolution: sequence groups, MMseqs2 clusters, InChIKey blocks, stereo-free scaffolds | `src/affinitylens/data/entities.py`, `tests/unit/test_entities.py` |
+| Deterministic nested splits (5 designs x 5 folds) with split-specific leakage audit and negative controls | `src/affinitylens/data/{splits,leakage,prepare}.py`, `tests/leakage/test_splits_invariants.py`, `tests/data/test_phase2_real.py` |
 
-Test suite as of the Phase 1 tag: **102 passed, 0 failed** (unit + leakage harness + stack + gpu +
+Test suite as of the Phase 2 tag: **193 passed, 0 failed** (unit + leakage harness + stack + gpu +
 real-data assertions, run locally with the `ml` layer and `data/raw` present). CI runs the same
 suite without `gpu` and without `data`, since the raw files are not redistributed.
 
@@ -45,7 +48,6 @@ Everything scientific. In phase order:
 
 | Phase | Scope |
 | --- | --- |
-| 2 | Split construction and the split-specific leakage invariants (random pair, cold-drug, scaffold, cold-protein, cold-both) |
 | 3–4 | Davis and KIBA classical baselines (RDKit features, k-mers, scikit-learn, xgboost) |
 | 5 | Neural baselines |
 | 6 | Frozen ESM-2 (35M/150M) embeddings |
@@ -58,21 +60,21 @@ The Davis and KIBA **datasets** have been acquired and audited (Phase 1). **No p
 been downloaded, no model has been trained, and no benchmark result exists.** There are no
 placeholder models and no fabricated metrics anywhere in this repository.
 
-## Open issues carried out of Phase 1
+## Open issues carried out of Phase 2
 
-1. **Davis cannot separate an imputed blank from a genuine 10,000 nM measurement.** Both are stored
-   as `10000`. Blocking for any censoring-aware metric; resolvable from the Nature supplementary
-   table or ChEMBL `CHEMBL1908390`. See [docs/DATA_AUDIT.md](docs/DATA_AUDIT.md) section 3.
-2. **The Davis benchmark holds 68 of the published 72 inhibitors.** The four removed, and the
-   reason, are undocumented upstream, so the panel is a subset of unknown bias.
-3. **The KIBA 12.1 threshold is not a verified re-expression of Tang's 3.0.** The equivalence
-   implies negative raw KIBA scores, which is unconfirmed. Not used as a threshold in any code.
-4. **Entity grouping is unresolved for Phase 2.** 81 Davis protein identifiers share a sequence
-   with another identifier (44.6 % of affected cells carry conflicting labels, max 4.75 pKd), and
-   75 KIBA drug identifiers share a canonical SMILES. A split keyed on identifier would leak, and
-   these groups impose an irreducible error floor that must be quoted when accuracy is reported.
-5. **Raw data cannot be redistributed.** The upstream repository has no licence, so reproduction
-   requires each user to download from the pinned commit themselves.
+1. **KIBA transformation constant is unrecoverable.** The raw Tang et al. scores are not available;
+   KIBA is therefore evaluated as continuous regression only and no threshold (12.1) is used.
+2. **Davis scaffold split is identical to cold-drug** (68 drugs, 68 distinct scaffolds). Scaffold
+   generalisation is measurable on KIBA only.
+3. **Cold-both is small and discards >50 % of pairs.** Exploratory by methodology.
+4. **Identical-feature entities carry conflicting labels** (Davis 44.6 % of affected cells, up to
+   4.75 pKd; KIBA 60.9 %), an irreducible error floor for feature-only models.
+5. **The benchmark Davis panel omits 4 of 72 compounds that are more often censored** (83.1 % vs
+   69.6 %), so it is mildly optimistic about measurability.
+6. **Raw data cannot be redistributed** (no upstream licence); ChEMBL pages are CC BY-SA 3.0 and
+   likewise not committed. MMseqs2 identity 0.4 is a modelling choice without sensitivity analysis.
+
+*Resolved in Phase 2:* the Davis blank-versus-measured ambiguity (see `docs/SPLITS.md` §1).
 
 ## Open issues carried out of Phase 0
 
