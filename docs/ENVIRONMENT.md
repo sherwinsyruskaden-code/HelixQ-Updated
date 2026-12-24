@@ -85,6 +85,8 @@ libraries into the base environment. `environment.yml` therefore pins
 
 ### micromamba (or pip) hangs while downloading
 
+Status: **unresolved.** A client-side workaround is in place; the root cause is unproven.
+
 Symptom: `micromamba create` sits at ~0 % CPU indefinitely. `ss -tin` shows sockets with ~1.5 kB
 sent and 1 byte acknowledged — the TLS handshake never completes.
 
@@ -111,6 +113,73 @@ that drops the resulting oversized ClientHello, but that was not confirmed at th
 Things that did **not** help: lowering the WSL interface MTU to 1280, `download_threads 1`,
 `repodata_use_shards false`. The setting is client-local, affects only this shell, and weakens
 nothing beyond forgoing post-quantum key exchange on these downloads. Try without it first.
+
+### Authenticated git from WSL hangs (missing `WSLInterop` registration)
+
+Separate from the TLS issue above, and now **resolved**.
+
+Symptom: `git push` / `git ls-remote` from inside WSL hung indefinitely with no network connection
+at all; `git-remote-https` sat for minutes. WSL's git was configured with the Windows GitHub CLI as
+its credential helper (`!/mnt/c/Program Files/GitHub CLI/gh.exe auth git-credential`), and WSL could
+not execute Windows binaries, so the helper never returned credentials and git blocked on a prompt.
+Running `gh.exe` directly failed with `cannot execute binary file: Exec format error`, or had the
+shell try to interpret the PE image (`MZ...: not found`).
+
+Diagnosis: `/proc/sys/fs/binfmt_misc/` contained only `register` and `status` — there was no
+`WSLInterop` entry, so the kernel had no handler to hand a PE executable to `/init`. Everything
+else about interop was healthy: `binfmt_misc` was mounted with `status: enabled`, the
+`WSL_INTEROP` socket existed, the Windows PATH was appended, `/mnt/c` was mounted read-write, and
+`gh.exe` was readable and executable. Only the registration was missing. It was also absent after
+`wsl --terminate` and a clean restart, so nothing was deleting it — it was never created. systemd
+was not running (`pid 1 = /init`), which rules out `systemd-binfmt` clearing it, and there is no
+`%UserProfile%\.wslconfig`.
+
+Cause: `/etc/wsl.conf` had been overwritten with only a `[user]` section, which dropped the
+`[boot] systemd=true` that the Ubuntu 24.04 WSL image ships. On WSL 2.6.3.0 with systemd disabled,
+the `WSLInterop` handler was not registered at boot.
+
+Repair (verified): restore the shipped default alongside the existing user setting, then restart
+the distribution with `wsl --terminate Ubuntu-24.04`.
+
+```ini
+# /etc/wsl.conf
+[boot]
+systemd=true
+
+[user]
+default=dev
+```
+
+This was preferred over re-registering the handler from a `[boot] command=` script, because it
+restores the distribution's own configuration instead of adding a workaround. After the restart
+`WSLInterop` is present automatically (`flags: P`, i.e. registered by WSL itself, not by hand).
+The previous file is kept at `/etc/wsl.conf.bak-preinterop`; **leave it in place.**
+
+For Windows git to use the same repository over the `\\wsl.localhost` share, one exception is
+needed in the Windows global git config (path-scoped, not a wildcard):
+
+```
+safe.directory = %(prefix)///wsl.localhost/ubuntu-24.04/home/dev/projects/AffinityLens
+```
+
+Verified after the repair: `cmd.exe` and `gh.exe --version` (gh 2.101.0) both run from WSL;
+`gh auth status` reports the account as logged in with the token held in the Windows keyring;
+`git ls-remote origin` from WSL succeeds and returns the expected refs; Windows git and WSL git
+both see the same commit and both report `core.filemode=true`; the working tree is clean after
+Windows git has written to it; and `git fsck --connectivity-only` reports no corruption (any
+dangling blobs it lists are ordinary pre-commit leftovers, not damage). The full test suite still
+passes under the systemd boot.
+
+Operational guidance:
+
+* **Do not run Windows git and WSL git against this repository at the same time.** Sequential use
+  is safe; concurrent use is not.
+* Authenticated git from WSL is slower than from Windows, because every network operation spawns
+  `gh.exe` through interop to fetch credentials.
+* Enabling systemd means a slightly slower first boot and background services starting. That is
+  Ubuntu's default behaviour, not a side effect of this fix.
+* No credential is stored in the Linux filesystem: there is no `~/.git-credentials` and no
+  `~/.config/gh/hosts.yml`; the credential-helper setting holds only a path.
 
 ### WSL memory
 
