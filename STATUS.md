@@ -4,7 +4,7 @@ Honest state of the repository. Every claim here is backed by something in the t
 command recorded in [docs/phase0/verification.md](docs/phase0/verification.md) or
 [docs/DATA_AUDIT.md](docs/DATA_AUDIT.md). Nothing is described as working on the strength of intent.
 
-**Phase: 2 (entity resolution, leakage auditing, splits) complete. No models, no results.**
+**Phase: 3 (Davis classical baselines) complete. Validation-split results only; the test folds are sealed until Phase 8.**
 
 ## Implemented and verified
 
@@ -26,8 +26,10 @@ command recorded in [docs/phase0/verification.md](docs/phase0/verification.md) o
 | Davis censoring established from ChEMBL per-measurement relations (20,931/20,931 ceiling entries censored) | `src/affinitylens/data/chembl.py`, `tests/unit/test_chembl.py`, `docs/SPLITS.md` §1 |
 | Entity resolution: sequence groups, MMseqs2 clusters, InChIKey blocks, stereo-free scaffolds | `src/affinitylens/data/entities.py`, `tests/unit/test_entities.py` |
 | Deterministic nested splits (5 designs x 5 folds) with split-specific leakage audit and negative controls | `src/affinitylens/data/{splits,leakage,prepare}.py`, `tests/leakage/test_splits_invariants.py`, `tests/data/test_phase2_real.py` |
+| Features (Morgan counts, RDKit descriptors, AAC/DPC) with content-hash cache; metrics (regression, Davis censoring-aware protocols) | `src/affinitylens/{features,metrics}`, `tests/unit/test_features.py`, `tests/unit/test_metrics.py` |
+| Mean, additive-bias, ridge, XGBoost (legacy, exact-only, survival:aft) baselines with validation-only selection, resumable runs, MLflow | `src/affinitylens/{models,train}`, `configs/classical.yaml`, `tests/unit/test_models.py`, `tests/data/test_phase3_real.py`, [docs/BASELINES.md](docs/BASELINES.md) |
 
-Test suite as of the Phase 2 tag: **193 passed, 0 failed** (unit + leakage harness + stack + gpu +
+Test suite at Phase 3: see the verification line in the Phase 3 commit message and CI; Phase 2 tag: **193 passed, 0 failed** (unit + leakage harness + stack + gpu +
 real-data assertions, run locally with the `ml` layer and `data/raw` present). CI runs the same
 suite without `gpu` and without `data`, since the raw files are not redistributed.
 
@@ -48,7 +50,7 @@ Everything scientific. In phase order:
 
 | Phase | Scope |
 | --- | --- |
-| 3–4 | Davis and KIBA classical baselines (RDKit features, k-mers, scikit-learn, xgboost) |
+| 4 | KIBA classical baselines (continuous regression only) |
 | 5 | Neural baselines |
 | 6 | Frozen ESM-2 (35M/150M) embeddings |
 | 7 | GNN, **conditional** on the validation gate |
@@ -56,8 +58,7 @@ Everything scientific. In phase order:
 | 9 | Streamlit demo |
 | 10 | Release |
 
-The Davis and KIBA **datasets** have been acquired and audited (Phase 1). **No pretrained model has
-been downloaded, no model has been trained, and no benchmark result exists.** There are no
+The Davis and KIBA datasets have been acquired and audited (Phase 1). **No pretrained model has been downloaded.** Davis classical baselines are trained and scored on validation splits only; no test-set result exists. There are no
 placeholder models and no fabricated metrics anywhere in this repository.
 
 ## Open issues carried out of Phase 2
@@ -89,3 +90,13 @@ placeholder models and no fabricated metrics anywhere in this repository.
    before Phase 6.
 6. **The micromamba TLS workaround's root cause is unproven.** Documented as a hypothesis with the
    evidence and the things that did not help.
+
+## Open issues carried out of Phase 3
+
+1. **Baselines are validation-only, single seed (0), five folds.** Fold spread is descriptive, not a
+   confidence interval; entity-level bootstrap and the test evaluation are Phase 8.
+2. **AFT showed no gain over plain XGBoost on `c_rmse`** with a two-point scale grid; the log-normal
+   assumption is untested. Not evidence that censoring-aware training cannot help.
+3. **Selection metric `c_rmse` is project-defined** and mildly favours models that output ≤ 5.0 for
+   the ceiling; `exact_*` and `censor_ci` are reported alongside for that reason.
+4. **No hardware-heavy training yet**: all Phase 3 models are CPU (XGBoost hist, ridge).

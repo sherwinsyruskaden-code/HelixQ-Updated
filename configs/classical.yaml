@@ -1,0 +1,39 @@
+# Classical baselines (Phase 3 Davis, Phase 4 KIBA). Loaded by affinitylens.train.experiment.
+# Hyperparameters are chosen per (row, split, fold) on the validation split only.
+experiment: classical
+seed: 0
+features:
+  drug: [morgan, descriptors]
+  protein: [aac_dpc]
+selection:
+  davis: c_rmse     # censoring-aware, lower is better
+  kiba: rmse
+rows:
+  mean: {family: mean, label_mode: plain, grid: [{}]}
+  bias: {family: bias, label_mode: plain, grid: [{lam: 0.0}, {lam: 1.0}, {lam: 5.0}, {lam: 20.0}]}
+  ridge: &ridge
+    family: ridge
+    label_mode: plain
+    grid: [{alpha: 1.0}, {alpha: 10.0}, {alpha: 100.0}, {alpha: 1000.0}]
+  xgb: &xgb
+    family: xgboost
+    label_mode: plain
+    grid: [{max_depth: 5}, {max_depth: 8}]
+  # Davis-only label treatments (the ceiling is censored; see docs/DATA_AUDIT.md).
+  ridge_exact:
+    <<: *ridge
+    label_mode: exact_only
+    datasets: [davis]
+  xgb_exact:
+    <<: *xgb
+    label_mode: exact_only
+    datasets: [davis]
+  xgb_aft:
+    family: xgboost
+    label_mode: aft
+    datasets: [davis]
+    grid:
+      - {max_depth: 5, aft_scale: 1.0}
+      - {max_depth: 5, aft_scale: 2.0}
+      - {max_depth: 8, aft_scale: 1.0}
+      - {max_depth: 8, aft_scale: 2.0}

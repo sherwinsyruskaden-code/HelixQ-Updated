@@ -79,3 +79,8 @@ overlap (reported, not asserted).
   the design is never changed after seeing metrics.
 * The GNN and ESM-2 150M are conditional. If they are not built, the report says "not evaluated"
   and makes no claim about them.
+
+* **Phase 3 outcome:** Davis classical baselines are fitted per fold with hyperparameters chosen on
+  the validation split only (selection metric `c_rmse`); the test folds were never passed to any
+  model or metric. Three label treatments (legacy, exact-only, AFT) are reported under named
+  protocols, none as "the" Davis score. See [BASELINES.md](BASELINES.md) and ADR 0007.

@@ -69,6 +69,15 @@ def _build_parser() -> argparse.ArgumentParser:
         "--dataset", choices=("davis", "kiba"), action="append", default=None,
         help="restrict the audit to one dataset (repeatable; default: both)",
     )  # fmt: skip
+    train = sub.add_parser("train", help="run model rows (validation only; test is sealed)")
+    train.add_argument("kind", choices=("baselines", "report"))
+    train.add_argument("--dataset", choices=("davis", "kiba"), required=True)
+    train.add_argument("--config", default="configs/classical.yaml")
+    train.add_argument("--row", action="append", default=None, help="restrict to rows")
+    train.add_argument("--split", action="append", default=None, help="restrict to designs")
+    train.add_argument("--fold", type=int, action="append", default=None)
+    train.add_argument("--data-dir", default="data")
+    train.add_argument("--runs-dir", default="runs")
     return parser
 
 
@@ -86,6 +95,9 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if args.command == "data":
         return _run_data_command(args)
+
+    if args.command == "train":
+        return _run_train(args)
 
     try:
         config = load_config(args.path, args.override)
@@ -143,6 +155,35 @@ def _run_data_command(args: argparse.Namespace) -> int:
         return 2
     reports = [audit_dataset(load(name, raw_dir), _LABEL_COLUMNS[name]) for name in datasets]
     print(json.dumps(reports, indent=2, sort_keys=True))
+    return 0
+
+
+def _run_train(args: argparse.Namespace) -> int:
+    import logging
+
+    from affinitylens.train.experiment import load_experiment
+    from affinitylens.train.runner import SPLIT_DESIGNS, run_baselines
+
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
+    runs = Path(args.runs_dir)
+    if args.kind == "report":
+        from affinitylens.train.summary import collect, summarise, to_markdown
+
+        frame = collect(runs, args.dataset)
+        print(to_markdown(summarise(frame, args.dataset)))
+        return 0
+    runs.mkdir(parents=True, exist_ok=True)
+    paths = run_baselines(
+        args.dataset,
+        load_experiment(Path(args.config)),
+        data_dir=Path(args.data_dir),
+        runs_dir=runs,
+        rows=args.row,
+        splits=args.split or SPLIT_DESIGNS,
+        folds=args.fold,
+        tracking_uri=f"sqlite:///{(runs / 'mlflow.db').resolve()}",
+    )
+    print(f"{len(paths)} result files under {runs / 'results' / args.dataset}")
     return 0
 
 

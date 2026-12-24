@@ -1,4 +1,5 @@
-"""Config-driven training, nested tuning and the sealed final-evaluation procedure.
+"""Config-driven training, nested hyperparameter selection and (later) sealed final evaluation.
 
-Status: PLANNED (Phase 3-8). Nothing is implemented in this package yet.
+Status: IMPLEMENTED (Phase 3) for classical baseline runs, validation only. Neural training and
+the frozen-test evaluation arrive in later phases.
 """
