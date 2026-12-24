@@ -1,0 +1,48 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: pre-commit + pytest (Python 3.11, Ubuntu)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash -el {0}
+    steps:
+      - uses: actions/checkout@v4
+
+      # Builds the conda part of the environment from the explicit lock, so CI exercises
+      # the same pinned packages as a local `make env`.
+      - uses: mamba-org/setup-micromamba@v2
+        with:
+          environment-file: locks/conda-linux-64.explicit.txt
+          environment-name: affinitylens
+          cache-environment: true
+          init-shell: bash
+
+      - name: Install pinned pip dependencies (hash-checked)
+        run: |
+          pip install --require-hashes -r requirements/dev.lock
+          pip install --no-deps -e .
+
+      - name: Environment report
+        run: affinitylens env-report
+
+      - name: Lint and format (pre-commit)
+        run: pre-commit run --all-files --show-diff-on-failure
+
+      - name: Tests
+        run: pytest --cov=affinitylens --cov-report=term-missing

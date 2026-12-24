@@ -1,0 +1,17 @@
+# Intent for the pip layer (runtime + developer tools). Exact, hash-pinned versions: dev.lock.
+# Regenerate with scripts/lock.sh. Packages supplied by conda (numpy, scipy, pandas, pyarrow,
+# scikit-learn, xgboost, rdkit) are pinned via conda-constraints.txt so pip never replaces them.
+-c conda-constraints.txt
+
+# runtime
+pydantic>=2.6
+pyyaml>=6.0
+mlflow>=3.0          # experiment tracking, local store only (Phase 3+)
+
+# developer tools
+pytest>=8
+pytest-cov>=5
+hypothesis>=6        # property-based tests (RDKit edge cases, Phase 1+)
+ruff>=0.8
+pre-commit>=3
+pip-tools>=7         # regenerates the locks

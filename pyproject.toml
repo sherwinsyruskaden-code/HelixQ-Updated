@@ -1,0 +1,55 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "affinitylens"
+version = "0.0.1"
+description = "Leakage-aware benchmark of drug-target binding-affinity prediction (Davis, KIBA)."
+readme = "README.md"
+requires-python = ">=3.11,<3.12"
+dependencies = [
+    "pydantic>=2.6",
+    "pyyaml>=6.0",
+]
+
+[project.scripts]
+affinitylens = "affinitylens.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+# --------------------------------------------------------------------------- ruff
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests", "scripts"]
+
+[tool.ruff.lint]
+select = [
+    "E", "W",   # pycodestyle
+    "F",        # pyflakes
+    "I",        # isort
+    "B",        # bugbear
+    "UP",       # pyupgrade
+    "SIM",      # simplify
+    "C4",       # comprehensions
+    "PT",       # pytest style
+    "RUF",      # ruff-specific
+    "N",        # pep8-naming
+]
+
+# ------------------------------------------------------------------------- pytest
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["tests"]
+addopts = "-ra --strict-markers --strict-config"
+markers = [
+    "stack: needs the conda-installed scientific stack (rdkit, mmseqs2, xgboost, mlflow)",
+    "gpu: needs a CUDA-capable GPU and the optional ml requirements (never runs in CI)",
+]
+filterwarnings = ["error::DeprecationWarning:affinitylens.*"]
+
+[tool.coverage.run]
+source = ["affinitylens"]
+branch = true

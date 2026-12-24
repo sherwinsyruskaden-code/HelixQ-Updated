@@ -1,0 +1,14 @@
+# Optional GPU/ML layer, installed locally with `make env-ml`. Never installed in CI (CPU runners).
+# Exact, hash-pinned versions: ml.lock. Versions shared with dev.lock are constrained to match.
+-c conda-constraints.txt
+-c dev.lock
+
+torch                # CUDA build from PyPI; verified against the RTX 4060 Laptop GPU in WSL2
+# Deliberately NOT here yet (ADR 0003): torch-geometric (Phase 7 -- see below),
+# transformers/ESM-2 (Phase 6), optuna, shap, captum (Phase 8), streamlit (Phase 9).
+#
+# torch-geometric is NOT pinned here. PyG 2.8.1, the newest release at Phase 0, calls
+# `torch.jit.script` at import time, which torch 2.16.0 removed, so `import torch_geometric`
+# raises AttributeError. Phase 7 must resolve torch and torch-geometric as one version pair
+# (either a PyG release that supports torch >= 2.16, or a torch downgrade) and re-verify
+# the GPU on that pair before the GNN gate is evaluated. No pretrained model or dataset is downloaded in Phase 0.

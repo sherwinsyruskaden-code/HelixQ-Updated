@@ -1,0 +1,24 @@
+name: affinitylens
+channels:
+  - conda-forge
+  - bioconda
+  - nodefaults
+# Human-edited *intent*. Exact, reproducible versions live in locks/ (see docs/ENVIRONMENT.md).
+# Packages are added only in the phase that first needs them (see docs/decisions/0003).
+dependencies:
+  - python=3.11
+  - pip
+  # numeric / tabular stack (classical baselines, Phase 3+)
+  - numpy
+  - scipy
+  - pandas
+  - pyarrow
+  - scikit-learn
+  # CPU builds only: baselines are CPU-bound, and the CUDA builds add multi-GB downloads that
+  # CPU-only CI would also have to fetch. GPU work uses PyTorch (requirements/ml.in) instead.
+  - xgboost =*=cpu*
+  - py-xgboost =*=cpu*
+  - libxgboost =*=cpu*
+  # chemistry (Phase 1+) and sequence clustering (Phase 2+)
+  - rdkit
+  - mmseqs2

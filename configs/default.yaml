@@ -1,0 +1,16 @@
+# Base configuration. Experiment configs layer on top with `extends: ../default.yaml`.
+# Dataset, split, feature and model sections are added by the phase that implements them.
+config_version: 1
+
+project:
+  name: affinitylens
+  seed: 0
+
+paths:
+  data_dir: data
+  runs_dir: runs
+  reports_dir: reports
+
+tracking:
+  tracking_uri: sqlite:///runs/mlflow.db
+  experiment_name: affinitylens

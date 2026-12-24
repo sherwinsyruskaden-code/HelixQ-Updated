@@ -1,0 +1,39 @@
+import importlib
+
+import pytest
+
+PLANNED_SUBPACKAGES = [
+    "data",
+    "features",
+    "models",
+    "train",
+    "metrics",
+    "stats",
+    "uncertainty",
+    "explain",
+    "registry",
+    "infer",
+]
+
+
+@pytest.mark.parametrize("name", PLANNED_SUBPACKAGES)
+def test_planned_subpackage_imports_and_declares_it_is_unimplemented(name: str) -> None:
+    module = importlib.import_module(f"affinitylens.{name}")
+    assert module.__doc__ is not None
+    # Honesty guard: a planned package must say so until it is genuinely implemented.
+    # When a phase implements a package, update the docstring, STATUS.md and this test.
+    assert "PLANNED" in module.__doc__
+
+
+def test_planned_subpackages_contain_no_code_yet() -> None:
+    # Phase 0 must not ship model or science code. Only docstring-only __init__ modules exist.
+    import pkgutil
+
+    import affinitylens
+
+    submodules = {
+        m.name
+        for m in pkgutil.walk_packages(affinitylens.__path__, prefix="affinitylens.")
+        if m.name.split(".")[1] in PLANNED_SUBPACKAGES
+    }
+    assert submodules == {f"affinitylens.{n}" for n in PLANNED_SUBPACKAGES}

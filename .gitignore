@@ -1,0 +1,43 @@
+# --- Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.hypothesis/
+.coverage
+coverage.xml
+htmlcov/
+
+# --- Environments (never commit; rebuilt from environment.yml + locks/)
+.venv/
+venv/
+.env
+.env.*
+!.env.example
+
+# --- Data, models and run outputs: large, regenerable, and subject to licences.
+# Provenance is tracked via data/MANIFEST.json (Phase 1+), not by committing the files.
+/data/*
+!/data/README.md
+!/data/.gitkeep
+/runs/
+/mlruns/
+/mlartifacts/
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+*.parquet
+*.npy
+*.npz
+
+# --- Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.swp
