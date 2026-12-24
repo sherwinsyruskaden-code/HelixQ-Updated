@@ -1,0 +1,118 @@
+{
+  "files": [
+    {
+      "dataset": "davis",
+      "filename": "drug-target_interaction_affinities_Kd__Davis_et_al.2011v1.txt",
+      "git_blob_sha": "3c28d096a9e8b57402d91759558cacb236f38dc4",
+      "matches_pinned_registry": true,
+      "role": "affinity matrix, Kd in nM, whitespace separated, drugs x proteins",
+      "sha256": "e2c3d003d49aff61f70be24feafd8d084b0df9404d919338088855828e252d88",
+      "size_bytes": 164306,
+      "url": "https://raw.githubusercontent.com/hkmztrk/DeepDTA/a546a8433a6822e958f36171c4356ad6f414d623/data/davis/drug-target_interaction_affinities_Kd__Davis_et_al.2011v1.txt",
+      "used_by_this_project": true
+    },
+    {
+      "dataset": "davis",
+      "filename": "ligands_can.txt",
+      "git_blob_sha": "5d252572cc00a6d249edbe5f5175605adc5c6fed",
+      "matches_pinned_registry": true,
+      "role": "JSON mapping PubChem CID -> canonical SMILES; key order gives the matrix row order",
+      "sha256": "141094d99510a52091d2ea1b05be7c1f66b2c5fcaeeeb261eaf4cbf2128bde6d",
+      "size_bytes": 5306,
+      "url": "https://raw.githubusercontent.com/hkmztrk/DeepDTA/a546a8433a6822e958f36171c4356ad6f414d623/data/davis/ligands_can.txt",
+      "used_by_this_project": true
+    },
+    {
+      "dataset": "davis",
+      "filename": "ligands_iso.txt",
+      "git_blob_sha": "07c406fc7f7b625a347365755aad3a27c50928e7",
+      "matches_pinned_registry": true,
+      "role": "JSON mapping PubChem CID -> isomeric SMILES",
+      "sha256": "58b3cd168ed12962eb856e4e4e5dab1abbd42d6c0912eed2b9987bf578c7fafd",
+      "size_bytes": 5452,
+      "url": "https://raw.githubusercontent.com/hkmztrk/DeepDTA/a546a8433a6822e958f36171c4356ad6f414d623/data/davis/ligands_iso.txt",
+      "used_by_this_project": true
+    },
+    {
+      "dataset": "davis",
+      "filename": "proteins.txt",
+      "git_blob_sha": "89dea0221c693005aba2f01d18e530542f2a96c7",
+      "matches_pinned_registry": true,
+      "role": "JSON mapping kinase assay name -> sequence; key order gives the matrix column order",
+      "sha256": "187cedeee10cd3b58af915a2861a5ed0c4ff42a2d728f4dea5e0b47e3d75b291",
+      "size_bytes": 355211,
+      "url": "https://raw.githubusercontent.com/hkmztrk/DeepDTA/a546a8433a6822e958f36171c4356ad6f414d623/data/davis/proteins.txt",
+      "used_by_this_project": true
+    },
+    {
+      "dataset": "davis",
+      "filename": "Y",
+      "git_blob_sha": "54c51994801a96c9e808bd897cd93849e6876de0",
+      "matches_pinned_registry": true,
+      "role": "pickled numpy array of the same matrix; retained for provenance, never loaded",
+      "sha256": "9855c4f234ec6dd18295b0e0cd6ee54214cafa908c6eb1d447b47d454fc0294a",
+      "size_bytes": 240605,
+      "url": "https://raw.githubusercontent.com/hkmztrk/DeepDTA/a546a8433a6822e958f36171c4356ad6f414d623/data/davis/Y",
+      "used_by_this_project": false
+    },
+    {
+      "dataset": "kiba",
+      "filename": "kiba_binding_affinity_v2.txt",
+      "git_blob_sha": "8215cca856a88d652179b1ac408ea6637636102e",
+      "matches_pinned_registry": true,
+      "role": "affinity matrix, KIBA score, tab separated with CRLF, 'nan' for unmeasured pairs",
+      "sha256": "0b062d3f51e80b63acda95bcc6364cacafa744d1dcd2d97293ccc878540b5732",
+      "size_bytes": 2864308,
+      "url": "https://raw.githubusercontent.com/hkmztrk/DeepDTA/a546a8433a6822e958f36171c4356ad6f414d623/data/kiba/kiba_binding_affinity_v2.txt",
+      "used_by_this_project": true
+    },
+    {
+      "dataset": "kiba",
+      "filename": "ligands_can.txt",
+      "git_blob_sha": "9a88e2ef7f983cf1cda54d43cfc04de8135f118c",
+      "matches_pinned_registry": true,
+      "role": "JSON mapping ChEMBL ID -> canonical SMILES; key order gives the matrix row order",
+      "sha256": "a95797abaf31b17bd2471dbf3e3476f588d5a79797903cc156528f66e55c963b",
+      "size_bytes": 165908,
+      "url": "https://raw.githubusercontent.com/hkmztrk/DeepDTA/a546a8433a6822e958f36171c4356ad6f414d623/data/kiba/ligands_can.txt",
+      "used_by_this_project": true
+    },
+    {
+      "dataset": "kiba",
+      "filename": "ligands_iso.txt",
+      "git_blob_sha": "b47d0c412163df152d83a9a2e66caba6d1b61ba8",
+      "matches_pinned_registry": true,
+      "role": "JSON mapping ChEMBL ID -> isomeric SMILES",
+      "sha256": "b141f83ca38af4bf53c6bb70cd466e8bdf4fd175d52102ebc41f15a986df9012",
+      "size_bytes": 169771,
+      "url": "https://raw.githubusercontent.com/hkmztrk/DeepDTA/a546a8433a6822e958f36171c4356ad6f414d623/data/kiba/ligands_iso.txt",
+      "used_by_this_project": true
+    },
+    {
+      "dataset": "kiba",
+      "filename": "proteins.txt",
+      "git_blob_sha": "bd19a19f106ea2c30a20dfdbe8db369c82c3d27b",
+      "matches_pinned_registry": true,
+      "role": "JSON mapping UniProt accession -> sequence; key order gives the matrix column order",
+      "sha256": "2ba9dbc2959d88b0740aaf28828c4c611c2dbd1c2019547eb2ec1c3daa192604",
+      "size_bytes": 170137,
+      "url": "https://raw.githubusercontent.com/hkmztrk/DeepDTA/a546a8433a6822e958f36171c4356ad6f414d623/data/kiba/proteins.txt",
+      "used_by_this_project": true
+    },
+    {
+      "dataset": "kiba",
+      "filename": "Y",
+      "git_blob_sha": "c942af67be84496bf225c119fcc4981c1f4a6915",
+      "matches_pinned_registry": true,
+      "role": "pickled numpy array of the same matrix; retained for provenance, never loaded",
+      "sha256": "53857b84218ba3d60293c70ab79e2abd83d615d06218c73c150f6dfb4c7134a6",
+      "size_bytes": 3867510,
+      "url": "https://raw.githubusercontent.com/hkmztrk/DeepDTA/a546a8433a6822e958f36171c4356ad6f414d623/data/kiba/Y",
+      "used_by_this_project": false
+    }
+  ],
+  "manifest_version": 1,
+  "retrieved_at": "2026-12-24",
+  "upstream_commit": "a546a8433a6822e958f36171c4356ad6f414d623",
+  "upstream_repo": "https://github.com/hkmztrk/DeepDTA"
+}

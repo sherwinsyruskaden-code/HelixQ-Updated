@@ -4,7 +4,7 @@ ENV ?= affinitylens
 RUN  = micromamba run -n $(ENV)
 
 .DEFAULT_GOAL := help
-.PHONY: help env env-ml lint format test test-stack verify-env precommit
+.PHONY: help env env-ml lint format test test-stack test-data fetch-data verify-env precommit
 
 help:  ## list targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
@@ -31,6 +31,12 @@ test:  ## unit, leakage-harness and stack tests (GPU tests skip if torch is abse
 
 test-stack:  ## only the scientific-stack and GPU environment checks
 	$(RUN) pytest -m "stack or gpu"
+
+test-data:  ## assertions about the real Davis/KIBA files (needs data/raw)
+	$(RUN) pytest -m data
+
+fetch-data:  ## download and verify the raw Davis/KIBA files into data/raw
+	bash scripts/fetch_raw_data.sh
 
 verify-env:  ## print the environment report
 	$(RUN) affinitylens env-report

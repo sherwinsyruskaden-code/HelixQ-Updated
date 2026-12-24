@@ -44,13 +44,23 @@ affinitylens version
 affinitylens config show configs/default.yaml -o project.seed=3
 affinitylens config hash configs/default.yaml
 affinitylens env-report --json
+affinitylens data verify            # raw files against their pinned SHA-256
+affinitylens data audit             # data-quality audit as JSON
 ```
+
+## Data
+
+Davis and KIBA are acquired from a commit-pinned source and checksum-verified; the raw bytes are
+**not** redistributed here because the upstream repository carries no licence. Fetch them with
+`make fetch-data`. Provenance: [data/DATA_CARD.md](data/DATA_CARD.md). Verified findings, including
+the Davis censoring investigation and the KIBA scale direction:
+[docs/DATA_AUDIT.md](docs/DATA_AUDIT.md).
 
 ## Repository layout
 
 ```
 configs/        YAML configuration (strict schema, layered with `extends`)
-data/           git-ignored; provenance recorded by a manifest from Phase 1
+data/           git-ignored; provenance in data/MANIFEST.json and data/DATA_CARD.md
 docs/           architecture, methodology commitments, environment, decision records
 locks/          explicit conda lock (exact packages)
 requirements/   pip intent (*.in) and hash-pinned locks (*.lock)

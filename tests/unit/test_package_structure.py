@@ -2,8 +2,13 @@ import importlib
 
 import pytest
 
+# Packages a phase has genuinely implemented. They are exempt from the "PLANNED" guard and are
+# expected to contain real modules.
+IMPLEMENTED_SUBPACKAGES = [
+    "data",  # Phase 1
+]
+
 PLANNED_SUBPACKAGES = [
-    "data",
     "features",
     "models",
     "train",
@@ -37,3 +42,11 @@ def test_planned_subpackages_contain_no_code_yet() -> None:
         if m.name.split(".")[1] in PLANNED_SUBPACKAGES
     }
     assert submodules == {f"affinitylens.{n}" for n in PLANNED_SUBPACKAGES}
+
+
+@pytest.mark.parametrize("name", IMPLEMENTED_SUBPACKAGES)
+def test_implemented_subpackage_does_not_claim_to_be_planned(name: str) -> None:
+    module = importlib.import_module(f"affinitylens.{name}")
+    assert module.__doc__ is not None
+    assert "PLANNED" not in module.__doc__
+    assert "IMPLEMENTED" in module.__doc__

@@ -24,6 +24,8 @@ venv/
 /data/*
 !/data/README.md
 !/data/.gitkeep
+!/data/MANIFEST.json
+!/data/DATA_CARD.md
 /runs/
 /mlruns/
 /mlartifacts/

@@ -1,7 +1,8 @@
 """Command-line entry point: ``affinitylens``.
 
-Phase 0 commands only: ``version``, ``config show``, ``config hash`` and ``env-report``.
-Data, training and evaluation commands are added by the phases that implement them.
+Commands: ``version``, ``config show``, ``config hash``, ``env-report`` (Phase 0) and
+``data verify``, ``data manifest``, ``data audit`` (Phase 1). Training and evaluation commands
+are added by the phases that implement them.
 """
 
 from __future__ import annotations
@@ -10,6 +11,7 @@ import argparse
 import json
 import sys
 from collections.abc import Sequence
+from pathlib import Path
 
 import yaml
 
@@ -39,6 +41,25 @@ def _build_parser() -> argparse.ArgumentParser:
             "-o", "--override", action="append", default=[], metavar="KEY=VALUE",
             help="override a value, e.g. project.seed=3 (repeatable)",
         )  # fmt: skip
+
+    data = sub.add_parser("data", help="verify, describe and audit the raw datasets")
+    data_sub = data.add_subparsers(dest="data_command", required=True)
+    for name, helptext in (
+        ("verify", "check every raw file against its pinned SHA-256"),
+        ("manifest", "write data/MANIFEST.json from the files on disk"),
+        ("audit", "print the data-quality audit as JSON"),
+    ):
+        p = data_sub.add_parser(name, help=helptext)
+        p.add_argument(
+            "--raw-dir", default="data/raw", help="raw data directory (default: data/raw)"
+        )
+    data_sub.choices["manifest"].add_argument(
+        "--out", default="data/MANIFEST.json", help="manifest destination"
+    )
+    data_sub.choices["audit"].add_argument(
+        "--dataset", choices=("davis", "kiba"), action="append", default=None,
+        help="restrict the audit to one dataset (repeatable; default: both)",
+    )  # fmt: skip
     return parser
 
 
@@ -54,6 +75,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(json.dumps(report, indent=2, sort_keys=True) if args.json else _format_env(report))
         return 0
 
+    if args.command == "data":
+        return _run_data_command(args)
+
     try:
         config = load_config(args.path, args.override)
     except ConfigError as exc:
@@ -63,6 +87,50 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(config_hash(config))
     else:
         print(yaml.safe_dump(config.model_dump(mode="json"), sort_keys=True).rstrip())
+    return 0
+
+
+#: Label column each dataset's audit summarises, with its measurement scale.
+_LABEL_COLUMNS = {"davis": "pkd", "kiba": "kiba_score"}
+
+
+def _run_data_command(args: argparse.Namespace) -> int:
+    from affinitylens.data.audit import audit_dataset
+    from affinitylens.data.loaders import load
+    from affinitylens.data.manifest import DataIntegrityError, verify, write_manifest
+
+    raw_dir = Path(args.raw_dir)
+
+    if args.data_command == "verify":
+        try:
+            checks = verify(raw_dir)
+        except DataIntegrityError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
+        for check in checks:
+            print(check.describe())
+        print(f"{len(checks)} files verified against the pinned registry")
+        return 0
+
+    if args.data_command == "manifest":
+        destination = Path(args.out)
+        manifest = write_manifest(raw_dir, destination)
+        unmatched = [f for f in manifest["files"] if not f["matches_pinned_registry"]]
+        print(f"wrote {destination} ({len(manifest['files'])} files)")
+        if unmatched:
+            names = ", ".join(f"{f['dataset']}/{f['filename']}" for f in unmatched)
+            print(f"error: not matching the pinned registry: {names}", file=sys.stderr)
+            return 2
+        return 0
+
+    datasets = args.dataset or ["davis", "kiba"]
+    try:
+        verify(raw_dir)
+    except DataIntegrityError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    reports = [audit_dataset(load(name, raw_dir), _LABEL_COLUMNS[name]) for name in datasets]
+    print(json.dumps(reports, indent=2, sort_keys=True))
     return 0
 
 

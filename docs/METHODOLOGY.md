@@ -46,6 +46,10 @@ overlap (reported, not asserted).
 
 * Whether pKd = 5.0 is a censored ceiling is a **hypothesis to validate against the data**, not an
   assumption. In pKd space a censored value means the true pKd is **<= 5.0**.
+* **Phase 1 outcome:** validated, with a refinement and a caveat. The primary source records
+  non-binders as blank fields meaning Kd > 10 uM, so the bound is strict (**pKd < 5.0**), and the
+  benchmark file cannot separate an imputed blank from a genuine 10,000 nM measurement. See
+  [DATA_AUDIT.md](DATA_AUDIT.md) section 3 before reporting any censoring-aware metric.
 * **c-RMSE is a custom metric defined by this project.** It is not an established literature
   metric and it is **not a complete measure of censored prediction quality**. It is reported
   alongside exact-pair metrics, all-pair binder classification at pKd >= 7, and a censor-aware
