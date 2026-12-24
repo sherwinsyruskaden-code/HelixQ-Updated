@@ -4,7 +4,7 @@ Honest state of the repository. Every claim here is backed by something in the t
 command recorded in [docs/phase0/verification.md](docs/phase0/verification.md) or
 [docs/DATA_AUDIT.md](docs/DATA_AUDIT.md). Nothing is described as working on the strength of intent.
 
-**Phase: 4 (Davis and KIBA classical baselines) complete. Validation-split results only; the test folds are sealed until Phase 8.**
+**Phase: 5 (neural baselines) complete; Davis and KIBA classical baselines (Phases 3-4) before it. Validation-split results only; the test folds are sealed until Phase 8.**
 
 ## Implemented and verified
 
@@ -28,6 +28,7 @@ command recorded in [docs/phase0/verification.md](docs/phase0/verification.md) o
 | Deterministic nested splits (5 designs x 5 folds) with split-specific leakage audit and negative controls | `src/affinitylens/data/{splits,leakage,prepare}.py`, `tests/leakage/test_splits_invariants.py`, `tests/data/test_phase2_real.py` |
 | Features (Morgan counts, RDKit descriptors, AAC/DPC) with content-hash cache; metrics (regression, Davis censoring-aware protocols) | `src/affinitylens/{features,metrics}`, `tests/unit/test_features.py`, `tests/unit/test_metrics.py` |
 | Mean, additive-bias, ridge, XGBoost (legacy, exact-only, survival:aft) baselines with validation-only selection, resumable runs, MLflow | `src/affinitylens/{models,train}`, `configs/classical.yaml`, `tests/unit/test_models.py`, `tests/data/test_phase3_real.py`, [docs/BASELINES.md](docs/BASELINES.md) |
+| MLP and two-tower networks (bf16 autocast, Tobit censoring loss for Davis), validation-only | `src/affinitylens/models/neural.py`, `tests/unit/test_neural.py`, `configs/neural.yaml`, [docs/NEURAL.md](docs/NEURAL.md) |
 
 Test suite at Phase 3: see the verification line in the Phase 3 commit message and CI; Phase 2 tag: **193 passed, 0 failed** (unit + leakage harness + stack + gpu +
 real-data assertions, run locally with the `ml` layer and `data/raw` present). CI runs the same
@@ -50,7 +51,6 @@ Everything scientific. In phase order:
 
 | Phase | Scope |
 | --- | --- |
-| 5 | Neural baselines |
 | 6 | Frozen ESM-2 (35M/150M) embeddings |
 | 7 | GNN, **conditional** on the validation gate |
 | 8 | Evaluation lock (outer test folds unsealed once), entity-level bootstrap, group-aware conformal |
@@ -106,3 +106,12 @@ placeholder models and no fabricated metrics anywhere in this repository.
    training (cold_drug RMSE 0.595 vs scaffold 0.687 for XGBoost). Quote the scaffold figure for
    unseen-chemotype claims.
 2. **No demonstrated gain over additive bias on KIBA cold_protein** with composition features.
+
+## Open issues carried out of Phase 5
+
+1. **Tobit rows lose on `c_rmse` (also the selection metric) but not on `censor_ci`.** The metric
+   rewards clamping censored predictions to <= 5.0; resolve in Phase 8 with protocol-matched
+   comparison, not by switching the selection metric after seeing results.
+2. **Neural gains over XGBoost are small and mostly inside fold spread on cold splits**; single seed.
+3. **Neural models need the optional `ml` layer (torch)**; they are absent from `MODEL_FAMILIES`
+   and their tests are skipped in CI, which has no torch.
