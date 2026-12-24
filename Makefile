@@ -4,7 +4,7 @@ ENV ?= affinitylens
 RUN  = micromamba run -n $(ENV)
 
 .DEFAULT_GOAL := help
-.PHONY: help env env-ml lint format test test-stack test-data fetch-data verify-env precommit
+.PHONY: help env env-ml lint format test test-stack test-data fetch-data verify-env precommit app
 
 help:  ## list targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
@@ -43,3 +43,6 @@ verify-env:  ## print the environment report
 
 precommit:  ## run all pre-commit hooks on every file
 	$(RUN) pre-commit run --all-files --show-diff-on-failure
+
+app:  ## run the Streamlit demo (needs the local artefacts; see README "Reproduce")
+	$(RUN) streamlit run app/streamlit_app.py

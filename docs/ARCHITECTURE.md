@@ -1,7 +1,6 @@
 # Architecture
 
-Status of each part is tracked in [STATUS.md](../STATUS.md). In Phase 0 only the foundation
-(packaging, configuration, CLI, environment report, tests, CI) exists.
+Status of each part is tracked in [STATUS.md](../STATUS.md). All packages below are implemented.
 
 ## Principle
 
@@ -26,22 +25,22 @@ registry (evaluated checkpoints only) -> inference module -> Streamlit demo
 | Package | Responsibility | Phase | Status |
 |---|---|---|---|
 | `config` | strict, layered, hashable configuration | 0 | implemented |
-| `cli` | `version`, `config show/hash`, `env-report` | 0 | implemented |
+| `cli` | `version`, `config`, `env-report`, `data *`, `train baselines/report/evaluate` | 0-8 | implemented |
 | `envinfo` | interpreter, package, tool, CUDA and git provenance | 0 | implemented |
-| `data` | acquisition, curation, label semantics, splits | 1-2 | planned |
-| `features` | RDKit fingerprints, k-mers, cached frozen ESM-2 | 3-6 | planned |
-| `models` | reference baselines, classical, neural, conditional GNN | 3-7 | planned |
-| `train` | config-driven training, nested tuning, sealed final evaluation | 3-8 | planned |
-| `metrics` | metrics tested against reference implementations | 3 | planned |
-| `stats` | entity-level bootstrap, pre-registered comparisons | 8 | planned |
-| `uncertainty` | ensembles, group-aware conformal (marginal claims only) | 8 | planned |
-| `explain` | attributions and their sanity checks | 8 | planned |
-| `registry` | servable checkpoints require an unsealed evaluation record | 8-9 | planned |
-| `infer` | inference used by the demo | 9 | planned |
+| `data` | acquisition, curation, ChEMBL censoring evidence, entity resolution, splits, leakage audit | 1-2 | implemented |
+| `features` | RDKit Morgan counts and descriptors, AAC/DPC, content-hash cache, frozen ESM-2 (35M/150M, windowed), molecular graphs | 3-7 | implemented |
+| `models` | mean, additive bias, ridge, XGBoost (plain/exact-only/AFT), MLP, two-tower (Tobit), GIN GNN | 3-7 | implemented |
+| `train` | config-driven resumable runs with validation-only selection, MLflow, evaluation lock, final report | 3-8 | implemented |
+| `metrics` | regression and Davis censoring-aware protocols, tested by hand-computed values | 3 | implemented |
+| `stats` | crossed drug-group x protein-group bootstrap, paired differences | 8 | implemented |
+| `uncertainty` | split-conformal, empirical coverage only | 8 | implemented |
+| `explain` | TreeSHAP block attribution, novelty and affinity-band error analysis | 8 | implemented |
+| `registry` | per (dataset, design) row chosen from validation scores; test results attached for display | 9 | implemented |
+| `infer` | five-fold-ensemble prediction for arbitrary SMILES/sequence pairs | 9 | implemented |
 
 Top-level non-package directories: `configs/` (YAML), `data/` (git-ignored, manifest only),
 `tests/`, `scripts/`, `reports/` (generated tables and model cards, Phase 8+), `docs/`.
-`app/` (Streamlit) is created in Phase 9.
+`app/` holds the Streamlit demo.
 
 ## Key design rules
 

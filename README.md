@@ -1,82 +1,93 @@
 # AffinityLens
 
 A leakage-aware benchmark of **drug-target binding-affinity prediction** on the Davis and KIBA
-kinase datasets.
+kinase datasets: entity-resolved splits with automated leakage audits, censoring-aware handling of
+Davis, a ladder of baselines (mean, additive bias, ridge, XGBoost, MLP, two-tower, frozen ESM-2, a
+gated GNN), a single sealed test evaluation with entity-level bootstrap intervals, and a small
+Streamlit demo that serves real checkpoints.
 
-> **Status: Phase 0 (project foundation).** No dataset has been acquired, no model has been
-> trained, and **no scientific result exists yet**. Do not read any number in this repository as a
-> finding. The authoritative, honest feature list is [STATUS.md](STATUS.md).
+**Status: all ten phases implemented (see [STATUS.md](STATUS.md)).** Every number in `docs/` is
+produced by code in this repository from the outputs under `reports/final/` or `runs/`. This is a
+research benchmark, not a tool for decisions about real compounds.
 
-## Research question
+## Headline findings (test folds, one seed; intervals are entity-bootstrap 95 % CIs)
 
-How accurately can drug-target binding affinity be predicted, and how well does the model
-generalise to previously unseen drugs and previously unseen proteins?
+Full tables, contrasts and caveats: [docs/FINAL_RESULTS.md](docs/FINAL_RESULTS.md).
 
-Planned approach (details in [docs/METHODOLOGY.md](docs/METHODOLOGY.md)):
+* **Most of the signal on random pairs is entity propensity**; a learned interaction adds a lot
+  there (KIBA two-tower RMSE 0.409 vs additive-bias 0.610; Davis `c_rmse` 0.485 vs 0.732).
+* **Generalisation to unseen entities is much weaker.** On Davis, only the two-tower separates from
+  the additive-bias baseline on cold-drug (-0.098 RMSE [-0.172, -0.032]); on cold-protein, scaffold
+  and cold-both nothing does. On KIBA the gain survives cold-drug and scaffold.
+* **ESM-2 (35M) helps Davis cold-protein** (XGBoost -0.051 [-0.083, -0.024]) **and does not help
+  KIBA** (it hurts the neural models on cold-protein). 150M is not better than 35M.
+* **A pure-PyTorch GNN failed its pre-registered gate** against a capacity-matched fingerprint
+  network on both datasets; it was not carried into the final evaluation.
+* **Censoring-aware losses (AFT, Tobit) did not beat plain regression on `c_rmse`.** Davis ceiling
+  values are censored (Kd > 10 µM, pKd < 5.0), established from ChEMBL records, not assumed.
+* KIBA's transformation constant is unrecoverable, so it is evaluated as continuous regression only.
 
-1. strong classical baselines (RDKit fingerprints, protein sequence features);
-2. neural models introduced only after the baselines are established;
-3. frozen ESM-2 protein embeddings and a graph neural network, **evaluated rather than assumed
-   to help**, and only built if pre-registered evidence gates are met;
-4. random, cold-drug, scaffold, cold-protein (sequence-cluster) and cold-both splits with
-   split-specific automated leakage tests;
-5. censor-aware handling of Davis, entity-level statistics, uncertainty and error analysis;
-6. every reported number traceable to an actual experiment output.
+## Documents
 
-## Setup (WSL2 Ubuntu 24.04)
+| | |
+|---|---|
+| [docs/PROJECT_HANDOVER.md](docs/PROJECT_HANDOVER.md) | end-to-end account of the project, decisions and limits |
+| [docs/METHODOLOGY.md](docs/METHODOLOGY.md), [docs/SPLITS.md](docs/SPLITS.md) | binding methodology; entity resolution and splits |
+| [docs/DATA_AUDIT.md](docs/DATA_AUDIT.md), [data/DATA_CARD.md](data/DATA_CARD.md) | dataset provenance and verified findings |
+| [docs/BASELINES.md](docs/BASELINES.md), [docs/NEURAL.md](docs/NEURAL.md), [docs/ESM2.md](docs/ESM2.md), [docs/GNN.md](docs/GNN.md) | validation-stage results per phase |
+| [docs/FINAL_RESULTS.md](docs/FINAL_RESULTS.md) | the sealed test evaluation |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/ROADMAP.md](docs/ROADMAP.md), [docs/decisions/](docs/decisions/) | design, phases and tags, ADRs |
+| [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md), [docs/REPRODUCIBILITY.md](docs/REPRODUCIBILITY.md) | setup and the reproducibility audit |
 
-Full instructions, versions and verification notes: [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md).
+## Reproduce
+
+Requires WSL2/Linux, micromamba, and for the neural and ESM rows an NVIDIA GPU (developed on an
+RTX 4060 Laptop, 8 GB). Details: [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md).
 
 ```bash
-git clone <this repository> AffinityLens && cd AffinityLens
-make env          # conda lock + hash-checked pip lock + editable install + pre-commit hooks
-make test         # lint-free unit, harness and environment tests
-make env-ml       # optional, local only: PyTorch CUDA wheels (GPU check; ~2.5 GB)
+git clone https://github.com/sherwinsyruskaden-code/AffinityLens && cd AffinityLens
+make env && make env-ml                 # hash-locked environment (+ torch, transformers, streamlit)
+make fetch-data                         # raw Davis/KIBA, checksum-verified (not redistributed)
+bash scripts/fetch_chembl_davis.sh      # ChEMBL records establishing Davis censoring
+python scripts/fetch_esm2.py esm2_35m   # pinned safetensors weights, SHA-256 verified
+affinitylens data prepare               # entities, splits, leakage audit (~40 s)
+for ds in davis kiba; do                # validation-only model fitting (several hours in total)
+  affinitylens train baselines --dataset $ds
+  affinitylens train baselines --dataset $ds --config configs/neural.yaml
+  affinitylens train baselines --dataset $ds --config configs/esm.yaml
+done
+for ds in davis kiba; do affinitylens train evaluate --dataset $ds; done   # opens the sealed test folds
+python scripts/render_final_tables.py && python scripts/explain_test_results.py
+python scripts/build_registry.py && make app
 ```
 
-`make` runs everything through `micromamba run -n affinitylens`; activate with
-`micromamba activate affinitylens` if you prefer an interactive shell.
+Optional validation-stage comparisons: `configs/esm150.yaml` (ESM-2 150M) and `configs/gnn.yaml`
+(GNN gate; use `--split cold_drug --split scaffold`).
 
 ## Command line
 
 ```bash
-affinitylens version
-affinitylens config show configs/default.yaml -o project.seed=3
-affinitylens config hash configs/default.yaml
-affinitylens env-report --json
-affinitylens data verify            # raw files against their pinned SHA-256
-affinitylens data audit             # data-quality audit as JSON
+affinitylens data verify | manifest | audit | prepare
+affinitylens train baselines --dataset davis --config configs/classical.yaml
+affinitylens train report --dataset davis        # validation table
+affinitylens train evaluate --dataset kiba       # evaluation lock: the only place test rows are predicted
 ```
-
-## Data
-
-Davis and KIBA are acquired from a commit-pinned source and checksum-verified; the raw bytes are
-**not** redistributed here because the upstream repository carries no licence. Fetch them with
-`make fetch-data`. Provenance: [data/DATA_CARD.md](data/DATA_CARD.md). Verified findings, including
-the Davis censoring investigation and the KIBA scale direction:
-[docs/DATA_AUDIT.md](docs/DATA_AUDIT.md).
 
 ## Repository layout
 
 ```
-configs/        YAML configuration (strict schema, layered with `extends`)
-data/           git-ignored; provenance in data/MANIFEST.json and data/DATA_CARD.md
-docs/           architecture, methodology commitments, environment, decision records
-locks/          explicit conda lock (exact packages)
-requirements/   pip intent (*.in) and hash-pinned locks (*.lock)
-scripts/        helper scripts
-src/affinitylens/  library: config, cli, envinfo; planned packages are docstring-only
-tests/          unit, leakage (control harness), stack (environment) tests
+app/              Streamlit demo
+configs/          experiment YAML (classical, neural, esm, esm150, gnn)
+data/             git-ignored; provenance in MANIFEST.json and DATA_CARD.md
+docs/             methodology, results, ADRs
+reports/final/    committed test results (JSON), rendered tables, explain.json, registry.json
+scripts/          fetchers (raw data, ChEMBL, ESM-2), table rendering, explanation, registry
+src/affinitylens/ data, features, models, train, metrics, stats, uncertainty, explain, registry, infer
+tests/            unit, leakage controls, real-data (`-m data`), stack and GPU checks
 ```
 
-## Development
+## Data and licence
 
-Pre-commit runs Ruff (lint and format) plus hygiene hooks. CI (GitHub Actions) rebuilds the
-environment from the lock files and runs the same hooks and the test suite.
-
-What was actually run and verified to set this up:
-[docs/phase0/verification.md](docs/phase0/verification.md).
-
-## Licence
-
-Not yet chosen. Until a licence file is added, all rights are reserved by the author.
+Raw datasets (DeepDTA repository, no upstream licence) and ChEMBL pages are fetched, never
+committed. ESM-2 weights (MIT) are fetched and digest-verified, never committed. No licence has been
+chosen for this repository's code; until one is added, all rights are reserved by the author.

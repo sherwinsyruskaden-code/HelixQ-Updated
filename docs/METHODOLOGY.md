@@ -84,3 +84,8 @@ overlap (reported, not asserted).
   the validation split only (selection metric `c_rmse`); the test folds were never passed to any
   model or metric. Three label treatments (legacy, exact-only, AFT) are reported under named
   protocols, none as "the" Davis score. See [BASELINES.md](BASELINES.md) and ADR 0007.
+
+* **Phases 4-9 outcome:** KIBA baselines (regression only); neural models; frozen ESM-2 35M (150M not
+  justified); a GNN gate that failed under ADR 0008; the sealed test evaluation under an evaluation
+  lock with a crossed entity bootstrap and empirical conformal coverage; a registry that selects
+  app models from validation scores only. Results: [FINAL_RESULTS.md](FINAL_RESULTS.md).

@@ -139,8 +139,9 @@ Empirical coverage of 90 % split-conformal intervals, kiba (calibrated on valida
    is better for ranking is not established by these intervals (not a pre-specified contrast).
 5. **Cold-both** (about 1,200 Davis test pairs, 4,700 KIBA) has wide intervals; only KIBA shows
    separation from bias. It remains exploratory.
-6. **Validation versus test.** The ordering of rows on test agrees with validation on every design
-   examined; absolute errors differ by up to about 0.03 RMSE from validation fold means.
+6. **Validation versus test.** The main validation findings recur on test (ESM-2 helps Davis
+   cold-protein but not KIBA; neural models at least match XGBoost; additive bias is hard to beat on
+   unseen entities). A row-by-row rank correlation between validation and test was not computed.
 
 ## Uncertainty calibration
 
