@@ -15,7 +15,7 @@ from affinitylens.features.store import PairFeatures
 #: Davis ceiling, in nM. A censored pair has a true Kd strictly greater than this.
 CEILING_KD_NM = 10_000.0
 
-LABEL_MODES = ("plain", "exact_only", "aft")
+LABEL_MODES = ("plain", "exact_only", "aft", "tobit")
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,7 +55,8 @@ def training_rows(task: TaskData, rows: np.ndarray, label_mode: str) -> np.ndarr
     ``plain``       every row, label taken at face value (for Davis this is the *legacy* protocol,
                     the ceiling treated as an exact pKd of 5.0)
     ``exact_only``  censored rows removed
-    ``aft``         every row, with censored rows entering as interval-censored labels
+    ``aft``         every row, censored rows entering as interval-censored labels (XGBoost)
+    ``tobit``       every row, censored rows entering as a one-sided Gaussian likelihood (neural)
     """
     if label_mode not in LABEL_MODES:
         raise ValueError(f"unknown label mode {label_mode!r}; expected one of {LABEL_MODES}")

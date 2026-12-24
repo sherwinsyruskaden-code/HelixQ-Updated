@@ -4,7 +4,7 @@ Honest state of the repository. Every claim here is backed by something in the t
 command recorded in [docs/phase0/verification.md](docs/phase0/verification.md) or
 [docs/DATA_AUDIT.md](docs/DATA_AUDIT.md). Nothing is described as working on the strength of intent.
 
-**Phase: 3 (Davis classical baselines) complete. Validation-split results only; the test folds are sealed until Phase 8.**
+**Phase: 4 (Davis and KIBA classical baselines) complete. Validation-split results only; the test folds are sealed until Phase 8.**
 
 ## Implemented and verified
 
@@ -50,7 +50,6 @@ Everything scientific. In phase order:
 
 | Phase | Scope |
 | --- | --- |
-| 4 | KIBA classical baselines (continuous regression only) |
 | 5 | Neural baselines |
 | 6 | Frozen ESM-2 (35M/150M) embeddings |
 | 7 | GNN, **conditional** on the validation gate |
@@ -58,7 +57,7 @@ Everything scientific. In phase order:
 | 9 | Streamlit demo |
 | 10 | Release |
 
-The Davis and KIBA datasets have been acquired and audited (Phase 1). **No pretrained model has been downloaded.** Davis classical baselines are trained and scored on validation splits only; no test-set result exists. There are no
+The Davis and KIBA datasets have been acquired and audited (Phase 1). **No pretrained model has been downloaded.** Davis and KIBA classical baselines are trained and scored on validation splits only; no test-set result exists. There are no
 placeholder models and no fabricated metrics anywhere in this repository.
 
 ## Open issues carried out of Phase 2
@@ -100,3 +99,10 @@ placeholder models and no fabricated metrics anywhere in this repository.
 3. **Selection metric `c_rmse` is project-defined** and mildly favours models that output ≤ 5.0 for
    the ceiling; `exact_*` and `censor_ci` are reported alongside for that reason.
 4. **No hardware-heavy training yet**: all Phase 3 models are CPU (XGBoost hist, ridge).
+
+## Open issues carried out of Phase 4
+
+1. **KIBA cold-drug results are optimistic**: a connectivity split leaves close analogues in
+   training (cold_drug RMSE 0.595 vs scaffold 0.687 for XGBoost). Quote the scaffold figure for
+   unseen-chemotype claims.
+2. **No demonstrated gain over additive bias on KIBA cold_protein** with composition features.

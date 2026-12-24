@@ -1,4 +1,4 @@
-# Davis classical baselines (Phase 3)
+# Classical baselines: Davis (Phase 3) and KIBA (Phase 4)
 
 **Scope.** Validation-split results only. The outer test folds are sealed until the Phase 8
 evaluation lock; nothing here is a test result and none should be quoted as one.
@@ -94,3 +94,54 @@ affinitylens train report --dataset davis
 
 Per-fold JSON: `runs/results/davis/<row>/<split>_fold<k>.json`; models: `runs/models/...`;
 MLflow: `runs/mlflow.db` (git-ignored).
+
+# KIBA classical baselines (Phase 4)
+
+**Scope.** Validation splits only; test folds sealed. KIBA is evaluated as **continuous regression
+only**: the transformation constant is unrecoverable (STATUS, DATA_AUDIT), so no binding threshold
+(12.1 or otherwise) and no classification metric is used or implied. Same rows, features, grids,
+seed and selection protocol as Davis, with selection on validation RMSE; there is no censoring
+treatment because no censoring evidence exists for the file.
+
+Validation results, mean ± sd over 5 folds of one seed (descriptive, not a confidence interval):
+
+EXIT 0
+| split | row | rmse | mae | pearson | spearman | ci |
+|---|---|---|---|---|---|---|
+| cold_both | bias | 0.809 ± 0.066 | 0.59 ± 0.031 | nan | nan | 0.5 ± 0.0 |
+| cold_both | mean | 0.809 ± 0.066 | 0.59 ± 0.031 | nan | nan | 0.5 ± 0.0 |
+| cold_both | ridge | 0.911 ± 0.047 | 0.694 ± 0.043 | 0.288 ± 0.019 | 0.262 ± 0.018 | 0.595 ± 0.005 |
+| cold_both | xgb | 0.738 ± 0.055 | 0.54 ± 0.039 | 0.405 ± 0.04 | 0.365 ± 0.033 | 0.636 ± 0.013 |
+| cold_drug | bias | 0.788 ± 0.047 | 0.515 ± 0.025 | 0.334 ± 0.017 | 0.438 ± 0.02 | 0.662 ± 0.008 |
+| cold_drug | mean | 0.836 ± 0.045 | 0.588 ± 0.024 | nan | nan | 0.5 ± 0.0 |
+| cold_drug | ridge | 0.9 ± 0.034 | 0.662 ± 0.022 | 0.389 ± 0.012 | 0.421 ± 0.021 | 0.654 ± 0.008 |
+| cold_drug | xgb | 0.595 ± 0.025 | 0.379 ± 0.011 | 0.703 ± 0.018 | 0.694 ± 0.016 | 0.776 ± 0.007 |
+| cold_protein | bias | 0.663 ± 0.036 | 0.477 ± 0.025 | 0.57 ± 0.035 | 0.478 ± 0.017 | 0.683 ± 0.008 |
+| cold_protein | mean | 0.807 ± 0.034 | 0.576 ± 0.023 | nan | nan | 0.5 ± 0.0 |
+| cold_protein | ridge | 0.724 ± 0.04 | 0.524 ± 0.03 | 0.475 ± 0.054 | 0.431 ± 0.042 | 0.662 ± 0.017 |
+| cold_protein | xgb | 0.657 ± 0.038 | 0.467 ± 0.022 | 0.578 ± 0.042 | 0.483 ± 0.039 | 0.684 ± 0.018 |
+| random_pair | bias | 0.61 ± 0.006 | 0.406 ± 0.003 | 0.683 ± 0.006 | 0.686 ± 0.005 | 0.77 ± 0.002 |
+| random_pair | mean | 0.835 ± 0.003 | 0.591 ± 0.001 | nan | nan | 0.5 ± 0.0 |
+| random_pair | ridge | 0.626 ± 0.007 | 0.424 ± 0.004 | 0.663 ± 0.006 | 0.677 ± 0.005 | 0.765 ± 0.003 |
+| random_pair | xgb | 0.44 ± 0.004 | 0.282 ± 0.002 | 0.851 ± 0.003 | 0.833 ± 0.003 | 0.848 ± 0.001 |
+| scaffold | bias | 0.82 ± 0.065 | 0.533 ± 0.041 | 0.323 ± 0.017 | 0.43 ± 0.028 | 0.658 ± 0.011 |
+| scaffold | mean | 0.866 ± 0.063 | 0.601 ± 0.038 | nan | nan | 0.5 ± 0.0 |
+| scaffold | ridge | 1.017 ± 0.053 | 0.749 ± 0.05 | 0.284 ± 0.027 | 0.331 ± 0.034 | 0.619 ± 0.013 |
+| scaffold | xgb | 0.687 ± 0.042 | 0.449 ± 0.022 | 0.606 ± 0.057 | 0.617 ± 0.027 | 0.738 ± 0.013 |
+
+
+* **Interaction signal is real but split-dependent.** `random_pair` XGBoost RMSE 0.440 vs bias 0.610.
+  On `cold_protein` it falls to 0.657 vs 0.663, i.e. **no demonstrated gain over the bias baseline
+  for unseen protein clusters** with these features; only `cold_drug` and `scaffold` retain a clear
+  gap (0.595 vs 0.788; 0.687 vs 0.820).
+* **`cold_drug` is more optimistic than `scaffold`** (0.595 vs 0.687): KIBA holds many close
+  analogues with different InChIKey connectivity blocks, so a connectivity split still leaves
+  structural neighbours in training. Scaffold generalisation is the more defensible claim here.
+* **Ridge underperforms the bias baseline on three of five designs** (e.g. cold_drug 0.900 vs
+  0.788): a linear model on 1.6k standardised features overfits drug identity.
+* Cold-both: bias equals mean by construction; small, exploratory.
+
+```
+affinitylens train baselines --dataset kiba      # ~55 min on 16 CPUs; resumable
+affinitylens train report --dataset kiba
+```

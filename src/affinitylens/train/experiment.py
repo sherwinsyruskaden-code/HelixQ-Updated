@@ -42,6 +42,7 @@ class ExperimentConfig:
     protein_features: tuple[str, ...]
     selection: dict[str, str]
     rows: dict[str, RowSpec] = field(default_factory=dict)
+    name: str = "classical"
 
     def digest(self, row: str, dataset: str) -> str:
         """Hash of everything that determines a row's result, for resumability."""
@@ -76,6 +77,7 @@ def load_experiment(path: Path) -> ExperimentConfig:
         protein_features=tuple(raw["features"]["protein"]),
         selection=dict(raw["selection"]),
         rows=rows,
+        name=str(raw.get("experiment", "classical")),
     )
 
 
@@ -103,7 +105,7 @@ def select_and_fit(
     sign = 1.0 if selection_metric in _LOWER_IS_BETTER else -1.0
     for point in spec.grid:
         hparams = dict(point)
-        if spec.family == "xgboost":
+        if spec.family in ("xgboost", "mlp", "twotower"):
             hparams.setdefault("seed", seed)
         model = family(spec.label_mode, **hparams).fit(task, train, val)
         metrics = score(task, dataset, val, model.predict(task, val))

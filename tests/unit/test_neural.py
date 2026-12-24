@@ -1,0 +1,59 @@
+import numpy as np
+import pytest
+
+from helpers.synthetic import make_task as _task
+from helpers.synthetic import split as _split
+
+torch = pytest.importorskip("torch")
+
+from affinitylens.models import MLPModel, TwoTowerModel  # noqa: E402
+from affinitylens.models.neural import _loss  # noqa: E402
+
+
+def _small(cls, mode="plain", **kw):
+    return cls(mode, width=64, max_epochs=40, patience=6, batch_size=128, **kw)
+
+
+@pytest.mark.parametrize("cls", [MLPModel, TwoTowerModel])
+def test_neural_models_learn_signal_and_are_seed_deterministic(cls):
+    task = _task()
+    train, val = _split(task)
+    a = _small(cls).fit(task, train, val)
+    b = _small(cls).fit(task, train, val)
+    pred = a.predict(task, val)
+    assert np.corrcoef(pred, task.labels(val))[0, 1] > 0.8
+    assert pred == pytest.approx(b.predict(task, val), abs=1e-4)
+
+
+@pytest.mark.parametrize("cls", [MLPModel, TwoTowerModel])
+def test_neural_save_load_roundtrip(tmp_path, cls):
+    task = _task()
+    train, val = _split(task)
+    model = _small(cls).fit(task, train, val)
+    model.save(tmp_path / "m")
+    loaded = cls.load(tmp_path / "m")
+    assert loaded.predict(task, val) == pytest.approx(model.predict(task, val), abs=1e-4)
+
+
+def test_tobit_trains_on_censored_rows_and_rejects_aft():
+    task = _task(censor_above=True)
+    train, val = _split(task)
+    model = _small(MLPModel, "tobit", sigma=1.0).fit(task, train, val)
+    assert np.isfinite(model.predict(task, val)).all()
+    with pytest.raises(ValueError, match="tobit"):
+        MLPModel("aft")
+
+
+def test_tobit_loss_matches_hand_computation():
+    pred = torch.tensor([6.0, 4.0])
+    y = torch.tensor([7.0, 5.0])
+    censored = torch.tensor([False, True])
+    # exact: 0.5 * ((7-6)/1)^2 = 0.5.  censored: -log Phi((5-4)/1) = -log(0.8413447) = 0.1727538
+    expected = (0.5 + 0.1727538) / 2
+    assert float(_loss("tobit", pred, y, censored, 1.0)) == pytest.approx(expected, abs=1e-5)
+
+
+def test_tobit_does_not_penalise_censored_prediction_far_below_bound():
+    pred = torch.tensor([0.0])
+    loss = _loss("tobit", pred, torch.tensor([5.0]), torch.tensor([True]), 1.0)
+    assert float(loss) < 1e-5

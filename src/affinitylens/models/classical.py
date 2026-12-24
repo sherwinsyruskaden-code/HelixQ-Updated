@@ -29,7 +29,7 @@ class RidgeModel(Model):
         self.pipeline_ = None
 
     def fit(self, task: TaskData, train: np.ndarray, val: np.ndarray) -> RidgeModel:
-        if self.label_mode == "aft":
+        if self.label_mode in ("aft", "tobit"):
             raise ValueError("ridge has no censored-label mode; use plain or exact_only")
         rows = training_rows(task, train, self.label_mode)
         self.pipeline_ = make_pipeline(StandardScaler(), Ridge(alpha=self.hparams["alpha"]))
@@ -120,6 +120,8 @@ class XGBModel(Model):
         return params
 
     def fit(self, task: TaskData, train: np.ndarray, val: np.ndarray) -> XGBModel:
+        if self.label_mode == "tobit":
+            raise ValueError("xgboost censoring uses the aft label mode, not tobit")
         import xgboost as xgb
 
         fit_rows = training_rows(task, train, self.label_mode)

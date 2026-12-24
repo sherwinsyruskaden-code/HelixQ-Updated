@@ -1,8 +1,14 @@
 """Predictive models behind one interface.
 
-Status: IMPLEMENTED (Phase 3) for the mean, additive-bias, ridge and XGBoost baselines. Neural
-models arrive in Phase 5; the GNN (Phase 7) is conditional on a validation gate.
+Status: IMPLEMENTED. Phase 3: mean, additive-bias, ridge and XGBoost baselines. Phase 5: MLP and
+two-tower networks (bf16 autocast, optional Tobit censoring loss). The GNN (Phase 7) is
+conditional on a validation gate.
+
+The neural families need PyTorch, which lives in the optional ``ml`` dependency layer; without it
+they are simply absent from ``MODEL_FAMILIES`` rather than failing at import.
 """
+
+from importlib.util import find_spec
 
 from affinitylens.models.base import LABEL_MODES, Model, TaskData, training_rows
 from affinitylens.models.baselines import AdditiveBiasModel, MeanModel
@@ -14,7 +20,6 @@ MODEL_FAMILIES: dict[str, type[Model]] = {
     "ridge": RidgeModel,
     "xgboost": XGBModel,
 }
-
 __all__ = [
     "LABEL_MODES",
     "MODEL_FAMILIES",
@@ -26,3 +31,9 @@ __all__ = [
     "XGBModel",
     "training_rows",
 ]
+
+if find_spec("torch") is not None:
+    from affinitylens.models.neural import MLPModel, TwoTowerModel
+
+    MODEL_FAMILIES |= {"mlp": MLPModel, "twotower": TwoTowerModel}
+    __all__ += ["MLPModel", "TwoTowerModel"]

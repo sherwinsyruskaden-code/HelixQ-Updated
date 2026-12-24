@@ -1,0 +1,30 @@
+# Neural baselines (Phase 5): MLP and two-tower on the Phase 3 feature set, bf16 autocast on CUDA.
+# Hyperparameters are chosen per (row, split, fold) on the validation split only.
+experiment: neural
+seed: 0
+features:
+  drug: [morgan, descriptors]
+  protein: [aac_dpc]
+selection:
+  davis: c_rmse
+  kiba: rmse
+rows:
+  mlp: &mlp
+    family: mlp
+    label_mode: plain
+    grid: [{dropout: 0.1}, {dropout: 0.3}]
+  twotower: &tt
+    family: twotower
+    label_mode: plain
+    grid: [{dropout: 0.1}, {dropout: 0.3}]
+  # Davis-only: a one-sided Gaussian likelihood for censored pairs (true pKd < 5.0).
+  mlp_tobit:
+    <<: *mlp
+    label_mode: tobit
+    datasets: [davis]
+    grid: [{dropout: 0.1, sigma: 0.7}, {dropout: 0.1, sigma: 1.0}, {dropout: 0.3, sigma: 1.0}]
+  twotower_tobit:
+    <<: *tt
+    label_mode: tobit
+    datasets: [davis]
+    grid: [{dropout: 0.1, sigma: 0.7}, {dropout: 0.1, sigma: 1.0}, {dropout: 0.3, sigma: 1.0}]

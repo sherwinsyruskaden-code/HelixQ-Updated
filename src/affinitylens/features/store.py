@@ -87,6 +87,10 @@ class PairFeatures:
     def n_features(self) -> int:
         return int(self._drug.shape[1] + self._protein.shape[1])
 
+    @property
+    def n_drug_features(self) -> int:
+        return int(self._drug.shape[1])
+
     def rows(self, indices: np.ndarray) -> np.ndarray:
         """Dense ``float32`` matrix for the given interaction-row indices."""
         return np.hstack(

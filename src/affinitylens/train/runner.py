@@ -68,7 +68,7 @@ def run_baselines(
     splits: Iterable[str] = SPLIT_DESIGNS,
     folds: Iterable[int] | None = None,
     tracking_uri: str | None = None,
-    phase: str = "phase3",
+    phase: str | None = None,
 ) -> list[Path]:
     """Fit and validate rows. Test indices are never passed to any model or metric here."""
     task = build_task(dataset, data_dir, config)
@@ -94,7 +94,7 @@ def run_baselines(
                     spec, task, dataset, config.selection[dataset], train, val, config.seed
                 )
                 record = {
-                    "phase": phase,
+                    "phase": phase or config.name,
                     "dataset": dataset,
                     "row": name,
                     "family": spec.family,
