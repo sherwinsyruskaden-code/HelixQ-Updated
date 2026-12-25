@@ -72,7 +72,9 @@ pairs; `binder_auroc` is at pKd ≥ 7; `legacy_rmse` treats the ceiling as exact
   0.824 vs 0.863), so most of the `random_pair` advantage does not transfer to unseen entities.
 * **Cold-both**: bias equals mean by construction (both entities unseen). It has the fewest
   validation pairs and the widest spread; treat it as exploratory.
-* **Scaffold ≈ cold_drug** on Davis (68 drugs, 68 scaffolds); not independent evidence.
+* **Scaffold ≈ cold_drug** on Davis (68 drugs, 68 scaffolds); not independent evidence. The two
+  designs use different fold assignments, but both evaluate held-out subsets of the same 68 drugs,
+  so they should not be treated as independent evidence.
 * **Label treatments are not interchangeable.** `xgb_exact` has the best `exact_rmse` (it only
   optimises that) but the worst `c_rmse`, since it never sees a ceiling pair and predicts well above
   5.0 for them. Comparing it to `xgb` on a single number would be meaningless.
