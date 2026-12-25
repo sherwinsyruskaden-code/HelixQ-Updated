@@ -34,7 +34,7 @@ prototype (HelixQ), which was not touched.
   The shift constant is unrecoverable, so **no threshold is used** and only regression is evaluated.
 * **Entities:** drugs group by InChIKey connectivity block, proteins by MMseqs2 cluster (0.4 identity,
   0.8 coverage); scaffolds are stereo-free Murcko with singleton acyclic groups. On Davis the
-  scaffold split equals cold-drug (68 distinct scaffolds). Identical-feature entities carry
+  scaffold split is the same design as cold-drug (68 distinct scaffolds; different fold assignment). Identical-feature entities carry
   conflicting labels (Davis 44.6 % of shared cells), an irreducible error floor.
 * **Splits:** 5 designs x 5 folds, seed 0, byte-reproducible; validation carved from the training
   set with the same grouping key; audited by invariants with positive and negative controls.
@@ -100,7 +100,7 @@ tests without GPU or raw data) passed for every phase commit that has been check
 ## 11. Known bugs and limitations
 
 * One seed; the bootstrap covers entity resampling, not training variance.
-* Davis conclusions rest on 68 drugs; Davis cold-drug equals scaffold; cold-both is small.
+* Davis conclusions rest on 68 drugs; Davis cold-drug and scaffold are the same design (different fold assignments); cold-both is small.
 * KIBA cold-drug is optimistic (analogues remain in training); quote scaffold for new chemotypes.
 * Tobit/AFT rows lose on the project-defined `c_rmse`, which also drives selection; this is a
   metric-model mismatch, not proof that censoring-aware modelling cannot help.

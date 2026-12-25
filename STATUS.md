@@ -31,7 +31,7 @@ subset runs without GPU, torch and raw data. Lint and pre-commit are clean.
 ## Open issues and limitations
 
 1. **KIBA transformation constant is unrecoverable**; regression only, no threshold.
-2. **Davis scaffold split equals cold-drug** (68 drugs, 68 scaffolds); **cold-both** discards >50 %
+2. **Davis scaffold is the same design as cold-drug** (68 drugs, 68 scaffolds; different fold assignment); **cold-both** discards >50 %
    of pairs and is exploratory.
 3. **Identical-feature entities have conflicting labels** (Davis 44.6 % of affected cells): an error floor.
 4. **Four ChEMBL-only compounds, more often censored**, are absent from the benchmark panel.

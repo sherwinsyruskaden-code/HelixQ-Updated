@@ -124,8 +124,8 @@ Empirical coverage of 90 % split-conformal intervals, kiba (calibrated on valida
    with intervals excluding zero on every design except cold-protein for XGBoost (-0.005 [-0.020,
    +0.011]); on random pairs the gap is about -0.17 to -0.20 RMSE. On Davis the evidence is
    narrower: it is clear on random pairs (two-tower -0.248), but on **cold-drug only the two-tower
-   beats bias** (-0.098 [-0.172, -0.032]; XGBoost's interval includes 0), and on scaffold (identical
-   to cold-drug on Davis, 68 drugs), cold-protein and cold-both no row separates from bias.
+   beats bias** (-0.098 [-0.172, -0.032]; XGBoost's interval includes 0), and on scaffold (the same
+   design as cold-drug on Davis, 68 drugs, but a different fold assignment), cold-protein and cold-both no row separates from bias.
 2. **Neural versus trees.** The two-tower beats XGBoost on Davis random-pair and cold-drug and on
    KIBA random-pair and cold-protein (intervals exclude 0); it is tied on the other designs.
 3. **ESM-2 35M.** On Davis cold-protein, replacing AAC/DPC with ESM-2 improves XGBoost (-0.051

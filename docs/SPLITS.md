@@ -87,8 +87,11 @@ before reaching disk. Mean test fold size (pairs):
 
 ## 5. Limitations carried forward (LIMITATION)
 
-1. **On Davis the scaffold split is identical to cold-drug**: all 68 drugs have distinct scaffolds
-   (test sizes match exactly). Scaffold generalisation is not separately measurable there; it is
+1. **On Davis the scaffold split is the same design as cold-drug**: all 68 drugs have distinct
+   scaffolds, so both designs hold out whole drugs (fold sizes match exactly). The two use
+   different grouping keys and therefore different random fold assignments (verified: per-fold
+   test-set overlap is only 7-29 %), so their results are two independent draws of one design,
+   not one split counted twice. Scaffold generalisation is not separately measurable there; it is
    reported only for KIBA.
 2. **Cold-both leaves small test cells** (~1,200 Davis pairs, ~13 drugs × ~44 clusters) and discards
    over half the pairs. It stays exploratory, as the methodology states.
