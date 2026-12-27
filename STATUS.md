@@ -48,3 +48,24 @@ subset runs without GPU, torch and raw data. Lint and pre-commit are clean.
 12. **Environment is linux-64 only**; GitHub Actions are pinned to major tags; the TLS workaround
     used for some downloads has an unproven root cause. Hardware: ~7.5 GB RAM visible to WSL.
 13. **The app needs local artefacts** and infers regime by exact entity membership.
+
+## v2 work (branch `research/v2-development`, release candidate `v2.0-rc1`)
+
+v1.0 is unchanged. See `docs/V2_RESULTS.md` for numbers, `docs/QUBO.md` for the formulation and
+`docs/RESEARCH_REVIEW.md` for sources.
+
+| Area | Evidence |
+|---|---|
+| QUBO candidate selection: proved-safe penalty, exact/MILP/SA/swap-SA/simulated-quantum solvers, baselines, retrospective benchmark | `src/affinitylens/optimize/`, `tests/unit/test_qubo.py`, `reports/v2/` |
+| Five-seed study of the two-tower (seeds 1-4 on unchanged splits) | `scripts/seed_study.py`, `reports/v2/seed_study_*.json` |
+| Redesigned multi-page app, real charts, WCAG-AA tested palette, browser-checked | `app/views/`, `src/affinitylens/ui/`, `docs/screenshots/` |
+| Batch prediction for candidate lists | `Predictor.predict_many` |
+
+Findings: redundancy-aware selection removes near-duplicates but does not find more top compounds;
+single-flip SA and the simulated quantum annealer lose to greedy at larger pools while MILP is
+fast and usually proved optimal; the two-tower beats the bias baseline in 5/5 seeds except on
+Davis scaffold/cold-protein/cold-both (0/5) and KIBA cold-protein (3/5, fragile).
+
+**Not done in v2 (so `v2.0` is not claimed):** new architectures, extra datasets, MC-dropout,
+active learning, residue-level attribution. The research review was written without re-fetching
+references.

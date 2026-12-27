@@ -6,9 +6,11 @@ Davis, a ladder of baselines (mean, additive bias, ridge, XGBoost, MLP, two-towe
 gated GNN), a single sealed test evaluation with entity-level bootstrap intervals, and a small
 Streamlit demo that serves real checkpoints.
 
-**Status: all ten phases implemented (see [STATUS.md](STATUS.md)).** Every number in `docs/` is
-produced by code in this repository from the outputs under `reports/final/` or `runs/`. This is a
-research benchmark, not a tool for decisions about real compounds.
+**Status: v1.0 (tag `v1.0`) is the immutable ten-phase release; v2 work is on
+`research/v2-development` (see [docs/V2_RESULTS.md](docs/V2_RESULTS.md) and [STATUS.md](STATUS.md)).**
+Every number in `docs/` is produced by code in this repository from the outputs under
+`reports/` or `runs/`. This is a research benchmark, not a tool for decisions about real
+compounds.
 
 ## Headline findings (test folds, one seed; intervals are entity-bootstrap 95 % CIs)
 
@@ -27,6 +29,23 @@ Full tables, contrasts and caveats: [docs/FINAL_RESULTS.md](docs/FINAL_RESULTS.m
   values are censored (Kd > 10 µM, pKd < 5.0), established from ChEMBL records, not assumed.
 * KIBA's transformation constant is unrecoverable, so it is evaluated as continuous regression only.
 
+## What v2 adds
+
+* **Candidate selection as a QUBO** ([docs/QUBO.md](docs/QUBO.md)): budgeted, redundancy-aware
+  selection with a proved penalty bound, exact (exhaustive, MILP), annealing and classical
+  baselines, benchmarked against measured values on held-out predictions. Finding: the exact
+  classical solver is best at these sizes; redundancy-aware selection removes near-duplicates but
+  does **not** find more top compounds than ranking; single-flip QUBO annealing is worse than greedy;
+  simulated quantum annealing (a CPU simulation) is weakest. No quantum-advantage claim.
+* **Training-seed replication** of the two-tower comparison ([docs/V2_RESULTS.md](docs/V2_RESULTS.md)).
+* **A rebuilt interface**: prediction workspace, candidate selection with export, model results with
+  per-fold calibration, optimisation benchmark, methods and limits. Every figure is read from real
+  artefacts; missing artefacts produce an explicit message.
+* Per-fold conformal coverage, which the v1.0 pooled mean had hidden.
+
+Not done in v2 (with reasons): cross-attention and foundation-model encoders, MC dropout, active
+learning, external datasets. See [docs/RESEARCH_REVIEW.md](docs/RESEARCH_REVIEW.md).
+
 ## Documents
 
 | | |
@@ -35,7 +54,8 @@ Full tables, contrasts and caveats: [docs/FINAL_RESULTS.md](docs/FINAL_RESULTS.m
 | [docs/METHODOLOGY.md](docs/METHODOLOGY.md), [docs/SPLITS.md](docs/SPLITS.md) | binding methodology; entity resolution and splits |
 | [docs/DATA_AUDIT.md](docs/DATA_AUDIT.md), [data/DATA_CARD.md](data/DATA_CARD.md) | dataset provenance and verified findings |
 | [docs/BASELINES.md](docs/BASELINES.md), [docs/NEURAL.md](docs/NEURAL.md), [docs/ESM2.md](docs/ESM2.md), [docs/GNN.md](docs/GNN.md) | validation-stage results per phase |
-| [docs/FINAL_RESULTS.md](docs/FINAL_RESULTS.md) | the sealed test evaluation |
+| [docs/FINAL_RESULTS.md](docs/FINAL_RESULTS.md) | the sealed test evaluation (v1.0) |
+| [docs/V2_RESULTS.md](docs/V2_RESULTS.md), [docs/QUBO.md](docs/QUBO.md), [docs/RESEARCH_REVIEW.md](docs/RESEARCH_REVIEW.md) | v2 results, QUBO mathematics, literature and decisions |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/ROADMAP.md](docs/ROADMAP.md), [docs/decisions/](docs/decisions/) | design, phases and tags, ADRs |
 | [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md), [docs/REPRODUCIBILITY.md](docs/REPRODUCIBILITY.md) | setup and the reproducibility audit |
 
@@ -59,6 +79,10 @@ done
 for ds in davis kiba; do affinitylens train evaluate --dataset $ds; done   # opens the sealed test folds
 python scripts/render_final_tables.py && python scripts/explain_test_results.py
 python scripts/build_registry.py && make app
+# v2
+python scripts/benchmark_qubo.py && python scripts/summarise_qubo.py     # QUBO benchmark (~5 min, CPU)
+python scripts/seed_study.py train --dataset davis --seeds 1 2 3 4        # seed replication (GPU)
+python scripts/seed_study.py evaluate --dataset davis --seeds 1 2 3 4
 ```
 
 Optional validation-stage comparisons: `configs/esm150.yaml` (ESM-2 150M) and `configs/gnn.yaml`
@@ -76,13 +100,14 @@ affinitylens train evaluate --dataset kiba       # evaluation lock: the only pla
 ## Repository layout
 
 ```
-app/              Streamlit demo
+app/              Streamlit workbench (pages in app/views/)
 configs/          experiment YAML (classical, neural, esm, esm150, gnn)
 data/             git-ignored; provenance in MANIFEST.json and DATA_CARD.md
 docs/             methodology, results, ADRs
 reports/final/    committed test results (JSON), rendered tables, explain.json, registry.json
 scripts/          fetchers (raw data, ChEMBL, ESM-2), table rendering, explanation, registry
-src/affinitylens/ data, features, models, train, metrics, stats, uncertainty, explain, registry, infer
+src/affinitylens/ data, features, models, train, metrics, stats, uncertainty, explain, registry, infer,
+                  optimize (QUBO, solvers), ui (theme, charts, loaders)
 tests/            unit, leakage controls, real-data (`-m data`), stack and GPU checks
 ```
 

@@ -175,3 +175,9 @@ One seed; the bootstrap covers entity resampling only. Folds share data. Davis c
 68 drugs and 442 kinases (379 distinct sequences); KIBA's transformation is unrecoverable so its
 scores are not interpretable as affinities. Hyperparameter grids are small. No external dataset
 was evaluated, so there is no out-of-distribution evidence.
+
+## v2 addendum
+
+A five-seed study of the two-tower (`docs/V2_RESULTS.md`) shows the KIBA cold-protein advantage over
+the bias baseline holds in only 3 of 5 seeds, so that v1 finding is fragile. Per-fold conformal
+coverage varies more than the pooled mean suggests (Davis cold-drug two-tower 0.775-0.937).
