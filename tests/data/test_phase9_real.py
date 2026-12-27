@@ -46,13 +46,61 @@ def test_predictor_reproduces_stored_fold_prediction_for_a_known_pair():
     assert np.isfinite(pred.disagreement)
 
 
-def test_streamlit_app_renders_and_predicts_without_exception():
+def _page(name: str, timeout: int = 240):
     from streamlit.testing.v1 import AppTest
 
-    at = AppTest.from_file(
-        str((ROOT / "app/streamlit_app.py").resolve()), default_timeout=180
-    ).run()
+    return AppTest.from_file(
+        str((ROOT / f"app/views/{name}.py").resolve()), default_timeout=timeout
+    )
+
+
+def test_predict_page_makes_a_real_prediction():
+    at = _page("predict").run()
     assert not at.exception
-    at.button[0].click().run()
+    next(b for b in at.button if b.label == "Run prediction").click().run()
     assert not at.exception
     assert any("Predicted pKd" in m.label for m in at.metric)
+
+
+@pytest.mark.parametrize("name", ["overview", "results", "optimisation", "methods"])
+def test_read_only_pages_render_from_real_reports(name):
+    at = _page(name).run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert not at.error
+
+
+def test_candidates_page_runs_a_selection_and_exports():
+    at = _page("candidates").run()
+    assert not at.exception
+    next(b for b in at.button if b.label == "Run selection").click().run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert any("Selected compounds" in s.value for s in at.subheader)
+
+
+def test_pages_report_missing_artefacts_instead_of_inventing_output(tmp_path, monkeypatch):
+    from affinitylens.ui import data
+
+    monkeypatch.setattr(data, "FINAL", tmp_path / "none")
+    monkeypatch.setattr(data, "V2", tmp_path / "none")
+    with pytest.raises(data.MissingArtefactError, match="Missing"):
+        data.primary_table("davis")
+    assert data.artefacts_ready()[0] is False
+
+
+def test_predict_many_matches_single_predictions_and_reports_bad_input():
+    registry = json.loads((ROOT / "reports/final/registry.json").read_text())
+    prepared = load_prepared("davis", ROOT / "data/processed")
+    smiles = prepared.drugs["smiles_canonical"].iloc[:3].tolist()
+    sequence = str(prepared.proteins["sequence"].iloc[0])
+    predictor = Predictor(registry, ROOT / "runs", "davis")
+    table, errors = predictor.predict_many(
+        [*smiles, "not-a-smiles"], sequence, drug_known=[True] * 4, protein_known=True
+    )
+    assert list(errors) == [3]
+    assert "RDKit" in errors[3]
+    assert len(table) == 3
+    for pos, smi in enumerate(smiles):
+        one = predictor.predict(smi, sequence, drug_known=True, protein_known=True)
+        assert table.predicted.iloc[pos] == pytest.approx(one.value, abs=0.05)
+    assert (table.low < table.predicted).all()
+    assert (table.predicted < table.high).all()
