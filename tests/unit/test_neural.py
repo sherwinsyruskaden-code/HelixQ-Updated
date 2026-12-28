@@ -85,3 +85,26 @@ def test_gnn_graphs_and_model_learn_a_structure_dependent_target(tmp_path):
     loaded._graphs = None
     # bf16 + atomic index_add_ on GPU is not bit-deterministic; weights round-trip within noise.
     assert loaded.predict(task, val) == pytest.approx(pred, abs=0.05)
+
+
+@pytest.mark.parametrize("cls", [MLPModel, TwoTowerModel])
+def test_mc_dropout_samples_vary_are_seeded_and_restore_eval(cls):
+    task = _task()
+    train, val = _split(task)
+    model = _small(cls, dropout=0.3).fit(task, train, val)
+    base = model.predict(task, val)
+    a = model.predict_mc(task, val, n_samples=12, seed=1)
+    b = model.predict_mc(task, val, n_samples=12, seed=1)
+    c = model.predict_mc(task, val, n_samples=12, seed=2)
+    assert a.shape == (12, len(val))
+    assert a.std(0).mean() > 0  # dropout is active
+    assert a == pytest.approx(b, abs=1e-5)  # seeded
+    assert not np.allclose(a, c)
+    assert not model.net_.training  # eval mode restored
+    assert model.predict(task, val) == pytest.approx(base, abs=1e-6)
+    assert np.corrcoef(a.mean(0), base)[0, 1] > 0.9
+
+
+def test_mc_dropout_requires_a_fitted_model():
+    with pytest.raises(RuntimeError, match="not fitted"):
+        MLPModel("plain").predict_mc(_task(), np.arange(3))

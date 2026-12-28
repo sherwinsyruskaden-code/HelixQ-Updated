@@ -27,6 +27,11 @@ from affinitylens.ui import charts, chem, theme
         (theme.ERROR, theme.ERROR_BG),
         (theme.SUCCESS, theme.SUCCESS_BG),
         (theme.INK, theme.ACCENT_SOFT),
+        (theme.RAIL_TEXT, theme.RAIL),
+        (theme.RAIL_MUTED, theme.RAIL),
+        ("#FFFFFF", theme.RAIL_ACTIVE),
+        (theme.RAIL_ACCENT, theme.RAIL),
+        (theme.AMBER, theme.SURFACE),
     ],
 )
 def test_text_colours_meet_wcag_aa(fg, bg):

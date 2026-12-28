@@ -1,270 +1,246 @@
-"""Candidate selection: predictions, uncertainty, a QUBO objective, solvers and an export."""
-
-import io
-import json
+"""Candidate exploration: rank, filter and compare compounds before optimising a selection."""
 
 import numpy as np
 import pandas as pd
 import streamlit as st
 
-from affinitylens.data.prepare import load_prepared
-from affinitylens.infer import Predictor, QueryError
-from affinitylens.infer.predict import clean_inputs, drug_block, known_entities
-from affinitylens.optimize import CandidatePool, compare_selectors, retrospective, tanimoto_matrix
-from affinitylens.optimize.pool import SOLVER_ORDER
-from affinitylens.ui import data, theme
+from affinitylens.ui import charts, chem, pools, theme
 
 theme.apply()
 theme.header(
-    "Candidate selection",
-    "Choose a budgeted, diversity-aware subset of candidates for one target. The objective is a "
-    "QUBO; it is solved exactly where possible and by annealing otherwise.",
+    "Candidates",
+    "Rank a pool of compounds for one target, filter by prediction, uncertainty and novelty, and "
+    "compare a few side by side. Selecting a diverse subset happens in the Optimiser.",
 )
 
-ready, why = data.artefacts_ready()
-if not ready:
-    theme.callout("limit", why)
+with st.container(key="panel_pool"):
+    st.subheader("Pool")
+    spec = pools.build("cand")
+if spec is None:
     st.stop()
 
-MAX_CANDIDATES = 300
-DEFAULT_SOLVERS = [
-    "top_k", "greedy_objective", "swap_local_search", "simulated_annealing_swap", "milp_exact",
-]  # fmt: skip
+pool, table, unit = spec.pool, spec.table.copy().reset_index(drop=True), spec.unit
+n = len(table)
 
-dataset = st.radio("Dataset", ["davis", "kiba"], horizontal=True, format_func=str.capitalize)
-unit = "pKd" if dataset == "davis" else "KIBA score"
+with st.spinner("Computing structures and novelty..."):
+    table["similarity_to_training"] = chem.max_similarity_to_known(
+        table.smiles.tolist(), spec.known_smiles
+    )
+    off = pool.similarity - np.eye(n)
+    table["diversity_in_pool"] = 1.0 - off.max(axis=1)
+    table["lower_bound"] = table.predicted - table.sigma
 
-
-@st.cache_data
-def prepared(ds: str):
-    p = load_prepared(ds, data.DATA / "processed")
-    return p.drugs, p.proteins
-
-
-@st.cache_data
-def oof_frame(ds: str):
-    return retrospective.prediction_frame(ds, data.ROOT)
-
-
-@st.cache_resource
-def predictor(ds: str) -> Predictor:
-    return Predictor(data.registry(), data.RUNS, ds)
-
-
-drugs, proteins = prepared(dataset)
-
-mode = st.radio(
-    "Candidate source",
-    ["Retrospective check (measured values known)", "New compounds (live prediction)"],
-    help="Retrospective: pairs the models never trained on, scored against measurements. "
-    "New compounds: your SMILES, scored by the saved ensemble.",
+st.markdown(
+    f'<div class="al-key"><span>{theme.chip("predicted", "predicted")} model output</span>'
+    + (
+        f"<span>{theme.chip('measured', 'measured')} experimental value, retrospective only</span>"
+        if spec.retrospective
+        else ""
+    )
+    + "</div>",
+    unsafe_allow_html=True,
 )
-retro = mode.startswith("Retrospective")
+st.subheader(f"{n} candidates for {spec.protein}")
 
-pool: CandidatePool | None = None
-table: pd.DataFrame | None = None
+f1, f2, f3, f4 = st.columns(4)
+lo, hi = float(table.predicted.min()), float(table.predicted.max())
+pr = f1.slider(f"Predicted {unit}", lo, hi, (lo, hi)) if hi > lo else (lo, hi)
+smax = float(table.sigma.max())
+sg = f2.slider("Largest allowed uncertainty (sigma)", 0.0, max(smax, 0.01), max(smax, 0.01))
+novel = f3.slider(
+    "Largest similarity to training data",
+    0.0,
+    1.0,
+    1.0,
+    0.05,
+    help="Lower values keep only compounds unlike anything the models trained on.",
+)
+sort_by = f4.selectbox(
+    "Sort by",
+    ["predicted", "lower_bound", "sigma", "diversity_in_pool", "similarity_to_training"],
+    format_func=lambda c: {
+        "predicted": "Predicted value (high first)",
+        "lower_bound": "Predicted minus sigma",
+        "sigma": "Uncertainty (low first)",
+        "diversity_in_pool": "Diversity in pool (high first)",
+        "similarity_to_training": "Similarity to training (low first)",
+    }[c],
+)
+query = st.text_input("Name or SMILES contains", "")
 
-if retro:
-    frame = oof_frame(dataset)
-    targets = retrospective.eligible_proteins(frame)
-    protein_id = st.selectbox(
-        "Target protein", targets, help="Proteins with at least 40 measured drugs."
+mask = table.predicted.between(*pr) & (table.sigma <= sg)
+mask &= table.similarity_to_training.fillna(0) <= novel
+if query.strip():
+    q = query.strip().lower()
+    mask &= table.candidate.str.lower().str.contains(q, regex=False) | table.smiles.str.contains(
+        query.strip(), regex=False
     )
-    cap = st.slider("Candidates drawn from the measured drugs", 30, 200, 100, step=10)
-    seed = st.number_input("Sampling seed", 0, 10_000, 0)
+asc = sort_by in {"sigma", "similarity_to_training"}
+view = table[mask].sort_values(sort_by, ascending=asc).reset_index(drop=True)
+view.insert(0, "rank", np.arange(1, len(view) + 1))
+
+if view.empty:
+    theme.callout("note", "No candidates match these filters. Widen a range or clear the search.")
+    st.stop()
+
+shown = view.head(60).copy()
+shown.insert(1, "structure", [chem.png_data_uri(s) for s in shown.smiles])
+cols = [
+    "rank",
+    "structure",
+    "candidate",
+    "predicted",
+    "sigma",
+    "diversity_in_pool",
+    "similarity_to_training",
+]
+cfg = {
+    "structure": st.column_config.ImageColumn("Structure", width="medium"),
+    "predicted": st.column_config.NumberColumn(f"Predicted {unit}", format="%.2f"),
+    "sigma": st.column_config.NumberColumn(
+        "Uncertainty", format="%.2f", help="Spread of the models, not a probability."
+    ),
+    "diversity_in_pool": st.column_config.ProgressColumn(
+        "Diversity in pool",
+        min_value=0.0,
+        max_value=1.0,
+        format="%.2f",
+        help="1 minus the largest similarity to any other candidate in the pool.",
+    ),
+    "similarity_to_training": st.column_config.ProgressColumn(
+        "Similarity to training", min_value=0.0, max_value=1.0, format="%.2f"
+    ),
+}
+if spec.retrospective:
+    cols.append("measured")
+    cfg["measured"] = st.column_config.NumberColumn(f"Measured {unit}", format="%.2f")
+if "low" in shown:
+    cols += ["low", "high"]
+    cfg["low"] = st.column_config.NumberColumn("90 % low", format="%.2f")
+    cfg["high"] = st.column_config.NumberColumn("90 % high", format="%.2f")
+st.dataframe(
+    shown[cols],
+    hide_index=True,
+    width="stretch",
+    column_config=cfg,
+    height=min(640, 60 + 76 * min(len(shown), 8)),
+    row_height=70,
+)
+st.caption(
+    f"Showing {len(shown)} of {len(view)} matching candidates. Uncertainty is the spread between "
+    "models. "
+    + (
+        "A measured value is an experiment; a predicted value is a model output."
+        if spec.retrospective
+        else "Nothing here is measured."
+    )
+)
+if not spec.retrospective:
     theme.callout(
-        "note",
-        "Scores are held-out cold-drug predictions (mean of two-tower and XGBoost); uncertainty is "
-        "half their gap. The pool's measured values are used only to evaluate the selection.",
+        "caution",
+        "These are predictions for compounds without measurements here. A low prediction means "
+        "the model expects weak binding, not that the compound is inactive.",
     )
-    pool = retrospective.build_pool(
-        dataset, protein_id, data.ROOT, cap=cap, seed=int(seed), frame=frame
+
+a, b = st.columns(2, gap="large")
+with a:
+    st.markdown("**Prediction against uncertainty**")
+    sc = view.assign(shown=np.where(view["rank"] <= 10, "top 10 by this sort", "other"))
+    st.altair_chart(
+        charts.candidate_scatter(
+            sc[
+                [
+                    "candidate",
+                    "predicted",
+                    "sigma",
+                    "diversity_in_pool",
+                    "similarity_to_training",
+                    "shown",
+                ]
+            ],
+            "predicted",
+            "sigma",
+            f"Predicted {unit}",
+            "Uncertainty (sigma)",
+            "shown",
+        ),
+        width="stretch",
     )
-    table = pd.DataFrame(
-        {"candidate": pool.ids, "smiles": pool.extra["smiles"], "predicted": pool.mu,
-         "sigma": pool.sigma, "measured": pool.truth}
-    )  # fmt: skip
-else:
-    protein_id = st.selectbox("Target protein", proteins["protein_id"].tolist())
-    sequence = str(proteins.loc[proteins.protein_id == protein_id, "sequence"].iloc[0])
-    pasted = st.text_area(
-        f"SMILES, one per line (optional name after a space; at most {MAX_CANDIDATES})", height=160
-    )
-    upload = st.file_uploader(
-        "Or upload a CSV with a smiles column (and optional name)", type="csv"
-    )
-    entries: list[tuple[str, str]] = []
-    if upload is not None:
-        try:
-            df_up = pd.read_csv(upload)
-            col = next((c for c in df_up.columns if c.lower() == "smiles"), None)
-            if col is None:
-                theme.callout("limit", "The CSV needs a column named 'smiles'.")
-            else:
-                name_col = next((c for c in df_up.columns if c.lower() == "name"), None)
-                for i, row in df_up.iterrows():
-                    entries.append((str(row[name_col]) if name_col else f"cmpd_{i}", str(row[col])))
-        except (pd.errors.ParserError, UnicodeDecodeError, pd.errors.EmptyDataError) as exc:
-            theme.callout("limit", f"Cannot read the CSV: {exc}")
-    for i, line in enumerate(pasted.splitlines()):
-        if line.strip():
-            parts = line.split(None, 1)
-            entries.append((parts[1].strip() if len(parts) > 1 else f"cmpd_{i}", parts[0]))
-    if len(entries) > MAX_CANDIDATES:
-        theme.callout("caution", f"Only the first {MAX_CANDIDATES} candidates are used.")
-        entries = entries[:MAX_CANDIDATES]
-    if st.button("Score candidates", type="primary", disabled=not entries):
-        known_drugs, known_seqs = known_entities(drugs, proteins)
-        flags = []
-        for _, smi in entries:
-            try:
-                flags.append(drug_block(clean_inputs(smi, sequence)[0]) in known_drugs)
-            except QueryError:
-                flags.append(False)
-        try:
-            with st.spinner(f"Scoring {len(entries)} candidates..."):
-                scored, errors = predictor(dataset).predict_many(
-                    [s for _, s in entries], sequence, drug_known=flags,
-                    protein_known=sequence in known_seqs,
-                )  # fmt: skip
-        except QueryError as exc:
-            theme.callout("limit", str(exc))
-            st.stop()
-        scored["candidate"] = [entries[p][0] for p in scored.position]
-        scored["in_training_data"] = [flags[p] for p in scored.position]
-        st.session_state["scored"] = (dataset, protein_id, scored, errors)
-    if "scored" in st.session_state and st.session_state["scored"][:2] == (dataset, protein_id):
-        _, _, scored, errors = st.session_state["scored"]
-        for pos, msg in errors.items():
-            theme.callout("caution", f"Line {pos + 1} skipped: {msg}")
-        if scored["in_training_data"].any():
-            theme.callout(
-                "caution",
-                "Some candidates are in the training data; their predictions are partly "
-                "in-sample and optimistic.",
+with b:
+    if spec.retrospective:
+        st.markdown("**Predicted against measured**")
+        sc2 = view.assign(shown=np.where(view["rank"] <= 10, "top 10 by this sort", "other"))
+        st.altair_chart(
+            charts.candidate_scatter(
+                sc2[["candidate", "predicted", "measured", "sigma", "shown"]],
+                "predicted",
+                "measured",
+                f"Predicted {unit}",
+                f"Measured {unit}",
+                "shown",
+            ),
+            width="stretch",
+        )
+        r = float(np.corrcoef(view.predicted, view.measured)[0, 1]) if len(view) > 2 else np.nan
+        st.caption(f"Pearson r = {r:.2f} on these candidates; held-out predictions.")
+    else:
+        st.markdown("**Novelty against prediction**")
+        st.altair_chart(
+            charts.candidate_scatter(
+                view.assign(shown="candidate")[
+                    ["candidate", "predicted", "similarity_to_training", "sigma", "shown"]
+                ],
+                "similarity_to_training",
+                "predicted",
+                "Similarity to training data",
+                f"Predicted {unit}",
+                "shown",
+            ),
+            width="stretch",
+        )
+        st.caption("High predictions far from the training data are the least reliable.")
+
+st.subheader("Compare")
+picked = st.multiselect(
+    "Choose two to four candidates",
+    view.candidate.tolist(),
+    max_selections=4,
+    default=view.candidate.tolist()[:2],
+)
+if len(picked) >= 2:
+    sub = view[view.candidate.isin(picked)].set_index("candidate").loc[picked]
+    for col, (name, row) in zip(st.columns(len(picked)), sub.iterrows(), strict=True):
+        with col, st.container(key=f"panel_cmp_{name}"):
+            st.markdown(f"**{name}**")
+            st.markdown(
+                f'<div class="al-mol"><img alt="Structure of {name}" '
+                f'src="{chem.svg_data_uri(chem.depiction_svg(row.smiles, (300, 210)))}"></div>',
+                unsafe_allow_html=True,
             )
-        if len(scored) >= 5:
-            table = scored.rename(columns={"predicted": "predicted", "disagreement": "sigma"})
-            table = table[["candidate", "smiles", "predicted", "sigma", "low", "high", "regime"]]
-            pool = CandidatePool(
-                table.candidate.tolist(), table.predicted.to_numpy(), table.sigma.to_numpy(),
-                tanimoto_matrix(table.smiles.tolist()),
-            )  # fmt: skip
-        else:
-            theme.callout("caution", "At least 5 scorable candidates are needed.")
+            kv = [
+                (f"Predicted {unit}", f"{row.predicted:.2f}"),
+                ("Uncertainty", f"{row.sigma:.2f}"),
+                ("Rank", str(int(row["rank"]))),
+                ("Similarity to training", f"{row.similarity_to_training:.2f}"),
+                ("Diversity in pool", f"{row.diversity_in_pool:.2f}"),
+            ]
+            if spec.retrospective and pd.notna(row.measured):
+                kv.insert(1, (f"Measured {unit}", f"{row.measured:.2f}"))
+            theme.key_values(kv)
+    idx = [pool.ids.index(p) for p in picked]
+    st.altair_chart(
+        charts.similarity_heatmap(pool.similarity[np.ix_(idx, idx)], picked),
+        width="stretch",
+    )
+    st.caption(
+        "Morgan-fingerprint Tanimoto similarity (radius 2, 2048 bits) between the chosen compounds."
+    )
+else:
+    theme.callout("note", "Pick at least two candidates to compare them.")
 
-if pool is None or table is None:
-    st.stop()
-
-st.subheader(f"Pool: {len(pool.ids)} candidates")
-st.dataframe(table, hide_index=True, use_container_width=True, height=240)
-
-st.subheader("Objective")
-c1, c2, c3, c4 = st.columns(4)
-k = c1.number_input("Select k", 1, max(1, len(pool.ids) - 1), max(3, len(pool.ids) // 10),
-                    help="The experimental budget.")  # fmt: skip
-kappa = c2.slider("Uncertainty aversion (kappa)", 0.0, 3.0, 0.0, 0.25,
-                  help="Utility is predicted minus kappa times sigma.")  # fmt: skip
-lam = c3.slider("Redundancy weight (lambda)", 0.0, 4.0, 1.0, 0.25,
-                help="How strongly similar selected pairs are penalised.")  # fmt: skip
-tau = c4.slider("Similarity threshold (tau)", 0.0, 0.9, 0.4, 0.05,
-                help="Tanimoto similarity below this is not penalised.")  # fmt: skip
-solvers = st.multiselect(
-    "Selectors to compare",
-    SOLVER_ORDER,
-    default=DEFAULT_SOLVERS,
-    help="MILP is exact (HiGHS). Annealers are heuristics; simulated quantum annealing is a "
-    "classical simulation, not quantum hardware.",
+theme.callout(
+    "limit",
+    "A high ranking is a model prediction under the training data's limits. It does not show "
+    "that a compound binds, is selective, safe or synthesisable.",
 )
-if not solvers:
-    theme.callout("caution", "Choose at least one selector.")
-    st.stop()
-
-if st.button("Run selection", type="primary"):
-    with st.spinner("Optimising..."):
-        qubo, result, sols = compare_selectors(
-            pool, int(k), kappa=kappa, lam=lam, tau=tau, include=tuple(solvers),
-            milp_time_limit=20.0,
-        )  # fmt: skip
-    st.session_state["run"] = (
-        qubo,
-        result,
-        sols,
-        {"k": int(k), "kappa": kappa, "lam": lam, "tau": tau},
-    )
-
-if "run" in st.session_state:
-    qubo, result, sols, params = st.session_state["run"]
-    if qubo.n != len(pool.ids):
-        st.stop()
-    st.subheader("Selector comparison")
-    show = ["selector", "objective", "mean_predicted", "mean_sigma", "mean_pairwise_similarity",
-            "n_redundant_pairs", "seconds", "proved_optimal"]  # fmt: skip
-    if pool.truth is not None:
-        show[4:4] = ["mean_measured", "top_decile_hits"]
-    st.dataframe(result[show].round(4), hide_index=True, use_container_width=True)
-    st.caption(
-        "objective: the QUBO base objective (lower is better; quality minus redundancy). "
-        "proved_optimal: the solver certified the optimum for this objective."
-    )
-    best_name = st.selectbox(
-        "Inspect selection from", result.selector.tolist(),
-        index=int(result.objective.to_numpy().argmin()),
-    )  # fmt: skip
-    chosen = sols[best_name]
-    idx = chosen.selected
-    in_set = np.zeros(qubo.n)
-    in_set[idx] = 1
-    detail = table.copy().reset_index(drop=True)
-    detail["utility"] = qubo.a
-    detail["selected"] = in_set.astype(bool)
-    sim_to_sel = pool.similarity[:, idx].copy()
-    sim_to_sel[idx, np.arange(len(idx))] = 0.0  # exclude self
-    detail["max_similarity_to_selected"] = sim_to_sel.max(axis=1)
-    detail["objective_contribution"] = np.where(
-        in_set == 1, -qubo.a + qubo.lam * (qubo.w @ in_set), np.nan
-    )
-    detail["picked_by"] = [
-        ", ".join(n for n, s in sols.items() if s.x[i]) for i in range(qubo.n)
-    ]  # fmt: skip
-    top_rank = set(np.argsort(-qubo.a)[: qubo.k])
-    detail["note"] = [
-        ("selected for utility" if i in top_rank else "selected for diversity")
-        if in_set[i]
-        else ("high utility but redundant" if i in top_rank else "")
-        for i in range(qubo.n)
-    ]  # fmt: skip
-    chosen_df = detail[detail.selected].sort_values("objective_contribution")
-    st.subheader(f"Selected compounds ({best_name})")
-    st.dataframe(chosen_df.drop(columns=["selected"]).round(3), hide_index=True,
-                 use_container_width=True)  # fmt: skip
-    st.caption(
-        "objective_contribution: this compound's quality term plus the redundancy it shares with "
-        "the other selected compounds (more negative = contributes more)."
-    )
-    theme.callout(
-        "limit",
-        "This is a ranking of model predictions under the objective above. It does not show that "
-        "any compound binds, is selective, safe or synthesisable, and the optimum is optimal only "
-        "for this encoded objective.",
-    )
-    chosen_records = json.loads(chosen_df.drop(columns=["selected"]).to_json(orient="records"))
-    report = {
-        "dataset": dataset, "target_protein": protein_id, "unit": unit, "parameters": params,
-        "qubo": {"n": qubo.n, "penalty": qubo.penalty, "k": qubo.k,
-                 "formulation": "docs/QUBO.md"},
-        "selectors": json.loads(result.to_json(orient="records")),
-        "selection": {"selector": best_name,
-                      "candidates": chosen_records},
-        "caveats": ["predicted values are model outputs, not measurements",
-                    "optimal only relative to the encoded objective and solver",
-                    "simulated quantum annealing is a classical simulation"],
-    }  # fmt: skip
-    buf = io.StringIO()
-    chosen_df.to_csv(buf, index=False)
-    d1, d2 = st.columns(2)
-    d1.download_button("Download selection (CSV)", buf.getvalue(),
-                       file_name="affinitylens_selection.csv", mime="text/csv")  # fmt: skip
-    d2.download_button("Download full report (JSON)", json.dumps(report, indent=2),
-                       file_name="affinitylens_selection_report.json",
-                       mime="application/json")  # fmt: skip
+theme.page_link("views/optimisation.py", label="Select a diverse subset in the Optimiser")

@@ -116,3 +116,72 @@ def oof_predictions(dataset: str, model: str, split: str) -> pd.DataFrame:
 
 def v2_table(name: str) -> pd.DataFrame:
     return pd.read_csv(require(V2 / f"qubo_{name}.csv", "python scripts/benchmark_qubo.py"))
+
+
+def device_benchmark() -> dict | None:
+    """The recorded CPU-vs-CUDA benchmark, or ``None`` when it has not been run."""
+    path = V2 / "device_benchmark.json"
+    return json.loads(path.read_text()) if path.is_file() else None
+
+
+_RECORDS = {
+    "qubo_meta.json": "QUBO selector benchmark (retrospective pools, tradeoff, scaling)",
+    "seed_study_davis.json": "Two-tower five-seed study, Davis",
+    "seed_study_kiba.json": "Two-tower five-seed study, KIBA",
+    "device_benchmark.json": "CPU vs CUDA benchmark (ESM-2, two-tower inference and training)",
+    "mc_dropout_study.json": "Monte-Carlo dropout vs five-seed disagreement (uncertainty)",
+    "uncertainty_study.json": "Does ensemble disagreement track error? (five-seed ensemble)",
+}
+
+
+def experiment_records() -> pd.DataFrame:
+    """Result files that exist on disk, with their modification date (nothing is invented)."""
+    rows = []
+    for name, what in _RECORDS.items():
+        path = V2 / name
+        if path.is_file():
+            stamp = pd.Timestamp(path.stat().st_mtime, unit="s").strftime("%Y-%m-%d")
+            rows.append({"record": what, "file": f"reports/v2/{name}", "written": stamp})
+    return pd.DataFrame(rows, columns=["record", "file", "written"])
+
+
+def dataset_summary() -> pd.DataFrame:
+    """Entity and pair counts from the prepared tables (empty frame if data are not local)."""
+    rows = []
+    for ds in ("davis", "kiba"):
+        base = DATA / "processed" / ds
+        if not (base / "interactions.parquet").is_file():
+            continue
+        inter = pd.read_parquet(base / "interactions.parquet", columns=["drug_id", "protein_id"])
+        rows.append(
+            {
+                "dataset": "Davis" if ds == "davis" else "KIBA",
+                "drugs": inter.drug_id.nunique(),
+                "proteins": inter.protein_id.nunique(),
+                "measured pairs": len(inter),
+                "label": "pKd (censored below 5.0)" if ds == "davis" else "KIBA score (index)",
+                "coverage": len(inter) / (inter.drug_id.nunique() * inter.protein_id.nunique()),
+            }
+        )
+    return pd.DataFrame(rows)
+
+
+def model_inventory() -> pd.DataFrame:
+    """Registry-selected model per dataset and evaluation design, with its sealed test error."""
+    reg = registry()
+    rows = []
+    for ds in ("davis", "kiba"):
+        for design, e in reg.get(ds, {}).items():
+            est, lo, hi = e["test_primary_ci"]
+            rows.append(
+                {
+                    "dataset": "Davis" if ds == "davis" else "KIBA",
+                    "regime": design,
+                    "model": e["row"],
+                    "checkpoints": len(e["checkpoints"]),
+                    "test error": est,
+                    "95 % interval": f"{lo:.3f} to {hi:.3f}",
+                    "metric": "c_rmse" if ds == "davis" else "RMSE",
+                }
+            )
+    return pd.DataFrame(rows)

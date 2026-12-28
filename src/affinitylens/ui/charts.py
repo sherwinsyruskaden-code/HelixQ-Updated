@@ -165,3 +165,184 @@ def bootstrap_ci(values: np.ndarray, n_boot: int = 2000, seed: int = 0) -> tuple
     idx = rng.integers(0, len(values), size=(n_boot, len(values)))
     means = values[idx].mean(axis=1)
     return float(np.percentile(means, 2.5)), float(np.percentile(means, 97.5))
+
+
+def residue_profile(per_residue: np.ndarray, windows: list[tuple[int, int]] | None = None):
+    """Signed occlusion effect along the sequence (teal: removal lowers the prediction)."""
+    df = pd.DataFrame({"position": np.arange(1, len(per_residue) + 1), "effect": per_residue})
+    df["sign"] = np.where(df.effect >= 0, "removal lowers prediction", "removal raises prediction")
+    chart = (
+        alt.Chart(df)
+        .mark_bar(size=max(1.0, min(6.0, 900 / max(len(df), 1))))
+        .encode(
+            x=alt.X(
+                "position:Q",
+                title="Residue position",
+                scale=alt.Scale(domain=[1, max(len(df), 2)], nice=False),
+            ),
+            y=alt.Y("effect:Q", title="Change when deleted"),
+            color=alt.Color(
+                "sign:N",
+                scale=alt.Scale(
+                    domain=["removal lowers prediction", "removal raises prediction"],
+                    range=[theme.SERIES[0], theme.SERIES[1]],
+                ),
+                title=None,
+                legend=None,
+            ),
+            tooltip=["position", alt.Tooltip("effect:Q", format="+.4f")],
+        )
+    )
+    return _style(chart, height=240)
+
+
+def bit_effects_chart(df: pd.DataFrame):
+    """Largest single-bit occlusion effects, signed, one bar per Morgan bit."""
+    df = df.copy()
+    df["sign"] = np.where(df.delta >= 0, "removal lowers prediction", "removal raises prediction")
+    order = df.sort_values("delta")["label"].tolist()
+    chart = (
+        alt.Chart(df)
+        .mark_bar()
+        .encode(
+            y=alt.Y(
+                "label:N",
+                sort=order,
+                title=None,
+                axis=alt.Axis(labelLimit=240, labelOverlap=False),
+            ),
+            x=alt.X("delta:Q", title="Change in prediction when removed"),
+            color=alt.Color(
+                "sign:N",
+                scale=alt.Scale(
+                    domain=["removal lowers prediction", "removal raises prediction"],
+                    range=[theme.SERIES[0], theme.SERIES[1]],
+                ),
+                title=None,
+                legend=None,
+            ),
+            tooltip=["label", alt.Tooltip("delta:Q", format="+.4f"), "count"],
+        )
+    )
+    return _style(chart, height=max(200, 28 * len(df)))
+
+
+def solver_comparison(df: pd.DataFrame, value: str, title: str, reference: str | None = None):
+    """Horizontal bars per selector for one column of a ``compare_selectors`` result."""
+    order = df.sort_values(value)["selector"].tolist()
+    chart = (
+        alt.Chart(df)
+        .mark_bar()
+        .encode(
+            y=alt.Y(
+                "selector:N",
+                sort=order,
+                title=None,
+                axis=alt.Axis(labelLimit=240, labelOverlap=False),
+            ),
+            x=alt.X(f"{value}:Q", title=title),
+            color=alt.condition(
+                alt.datum.selector == reference,
+                alt.value(theme.SERIES[1]),
+                alt.value(theme.SERIES[0]),
+            ),
+            tooltip=["selector", alt.Tooltip(f"{value}:Q", format=".4g")],
+        )
+    )
+    return _style(chart, height=max(200, 30 * len(df)))
+
+
+def candidate_scatter(df: pd.DataFrame, x: str, y: str, x_title: str, y_title: str, colour: str):
+    """Scatter of candidates; ``colour`` is a boolean-ish column (e.g. selected)."""
+    chart = (
+        alt.Chart(df)
+        .mark_point(filled=True, size=90, opacity=0.85)
+        .encode(
+            x=alt.X(f"{x}:Q", title=x_title, scale=alt.Scale(zero=False)),
+            y=alt.Y(f"{y}:Q", title=y_title, scale=alt.Scale(zero=False)),
+            color=alt.Color(
+                f"{colour}:N",
+                scale=alt.Scale(
+                    domain=sorted(df[colour].astype(str).unique()),
+                    range=(
+                        [theme.SERIES[5], theme.SERIES[0]]
+                        if df[colour].nunique() <= 2
+                        else (theme.SERIES * 3)[: df[colour].nunique()]
+                    ),
+                ),
+                title=colour.replace("_", " "),
+            ),
+            shape=(
+                alt.Shape(f"{colour}:N", legend=None)
+                if df[colour].nunique() > 2
+                else alt.value("circle")
+            ),
+            tooltip=list(df.columns[:6]),
+        )
+    )
+    return _style(chart, height=320)
+
+
+def similarity_heatmap(matrix: np.ndarray, labels: list[str]):
+    """Pairwise Tanimoto similarity among a few chosen molecules."""
+    rows = [
+        {"a": labels[i], "b": labels[j], "similarity": float(matrix[i, j])}
+        for i in range(len(labels))
+        for j in range(len(labels))
+    ]
+    df = pd.DataFrame(rows)
+    base = alt.Chart(df).encode(
+        x=alt.X("a:N", title=None, sort=labels), y=alt.Y("b:N", title=None, sort=labels)
+    )
+    heat = base.mark_rect().encode(
+        color=alt.Color(
+            "similarity:Q",
+            scale=alt.Scale(domain=[0, 1], range=["#FFFFFF", theme.ACCENT]),
+            title="Tanimoto",
+        )
+    )
+    text = base.mark_text(fontSize=13).encode(
+        text=alt.Text("similarity:Q", format=".2f"),
+        color=alt.condition(
+            alt.datum.similarity > 0.55, alt.value("#FFFFFF"), alt.value(theme.INK)
+        ),
+    )
+    return _style(heat + text, height=60 * len(labels) + 40)
+
+
+def generalisation_chart(prim: pd.DataFrame, models: list[str], metric: str):
+    """Test error of chosen models across the five evaluation designs, with 95 % intervals."""
+    df = prim[prim.model.isin(models)]
+    base = alt.Chart(df).encode(
+        x=alt.X(
+            "split:N",
+            sort=list(df.split.unique()),
+            title="Evaluation design",
+            axis=alt.Axis(labelAngle=0),
+        ),
+        color=alt.Color("model:N", scale=alt.Scale(range=theme.SERIES), title="Model"),
+    )
+    bars = base.mark_errorbar(thickness=2, ticks=True).encode(
+        y=alt.Y("low:Q", title=f"{metric} (lower is better)", scale=alt.Scale(zero=False)),
+        y2="high:Q",
+        xOffset="model:N",
+    )
+    pts = base.mark_point(filled=True, size=70).encode(
+        y="estimate:Q",
+        xOffset="model:N",
+        tooltip=["model", "split", alt.Tooltip("estimate:Q", format=".3f")],
+    )
+    return _style(bars + pts, height=340)
+
+
+def decile_chart(deciles: pd.DataFrame):
+    """RMSE by ensemble-disagreement decile (a monotone rise means disagreement is informative)."""
+    base = alt.Chart(deciles).encode(
+        x=alt.X("mean_sd:Q", title="Mean disagreement in the decile (sd across seeds)"),
+        y=alt.Y("rmse:Q", title="RMSE of the seed-mean prediction", scale=alt.Scale(zero=False)),
+    )
+    return _style(
+        base.mark_line(color=theme.SERIES[0])
+        + base.mark_point(filled=True, size=70, color=theme.SERIES[0]),
+        height=260,
+    )

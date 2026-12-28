@@ -10,6 +10,7 @@ so the loss cannot be gamed by inflating it.
 from __future__ import annotations
 
 import json
+import logging
 from pathlib import Path
 from typing import Any, ClassVar
 
@@ -17,7 +18,10 @@ import numpy as np
 import torch
 from torch import nn
 
+from affinitylens.device import autocast, get_device
 from affinitylens.models.base import Model, TaskData, training_rows
+
+log = logging.getLogger(__name__)
 
 #: Strict upper bound of a censored Davis pKd.
 CENSORING_BOUND_PKD = 5.0
@@ -112,14 +116,14 @@ class NeuralModel(Model):
 
     @staticmethod
     def _device() -> torch.device:
-        return torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        return get_device()
 
     def _tensor(self, task: TaskData, rows: np.ndarray, device: torch.device) -> torch.Tensor:
         x = (task.features.rows(rows) - self.mean_) / self.std_
         return torch.from_numpy(x.astype(np.float32)).to(device)
 
     def _forward(self, x: torch.Tensor, device: torch.device) -> torch.Tensor:
-        with torch.autocast(device.type, dtype=torch.bfloat16, enabled=device.type == "cuda"):
+        with autocast(device):
             out = self.net_(x)
         return out.float() + self.y_offset_
 
@@ -128,6 +132,7 @@ class NeuralModel(Model):
         torch.manual_seed(seed)
         np.random.seed(seed)
         device = self._device()
+        log.info("training %s on %s", self.family, device)
         fit_rows = training_rows(task, train, self.label_mode)
         watch_rows = training_rows(task, val, self.label_mode)
 
@@ -191,6 +196,31 @@ class NeuralModel(Model):
                 x = self._tensor(task, rows[start : start + 8192], device)
                 out.append(self._forward(x, device).cpu().numpy())
         return np.concatenate(out).astype(np.float64)
+
+    def predict_mc(
+        self, task: TaskData, rows: np.ndarray, n_samples: int = 30, seed: int = 0
+    ) -> np.ndarray:
+        """Monte-Carlo dropout: ``(n_samples, len(rows))`` predictions with dropout left on.
+
+        The network has no batch-norm, so switching to train mode only activates dropout. The
+        original eval mode is restored afterwards.
+        """
+        if self.net_ is None:
+            raise RuntimeError("model is not fitted")
+        device = next(self.net_.parameters()).device
+        gen = torch.Generator(device="cpu").manual_seed(seed)
+        draws = np.empty((n_samples, len(rows)))
+        self.net_.train()
+        try:
+            with torch.no_grad():
+                for start in range(0, len(rows), 8192):
+                    x = self._tensor(task, rows[start : start + 8192], device)
+                    for t in range(n_samples):
+                        torch.manual_seed(int(torch.randint(0, 2**31 - 1, (1,), generator=gen)))
+                        draws[t, start : start + len(x)] = self._forward(x, device).cpu().numpy()
+        finally:
+            self.net_.eval()
+        return draws
 
     def save(self, directory: Path) -> None:
         directory.mkdir(parents=True, exist_ok=True)

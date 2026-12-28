@@ -29,5 +29,6 @@ never moved or deleted in this repository; use the `.1` tags.
 
 ## v2 (branch `research/v2-development`)
 
-Done: QUBO and solvers, seed study, app redesign. Not done: new architectures, external datasets,
-MC-dropout, active learning, residue attribution. Tagged `v2.0-rc1`, not merged to `main`.
+Done: QUBO and solvers, seed study, app redesign, device module, optimiser workspace, occlusion
+attribution, uncertainty and MC-dropout studies. Not done: new architectures, external datasets,
+active learning. Tagged `v2.0-rc1`, not merged to `main`.

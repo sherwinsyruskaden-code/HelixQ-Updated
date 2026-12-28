@@ -89,3 +89,72 @@ def nearest_drugs(smiles: str, drugs, k: int = 5):
         }
     )
     return out.sort_values("similarity", ascending=False).head(k).reset_index(drop=True)
+
+
+def attribution_svg(smiles: str, weights, size: tuple[int, int] = (460, 340)) -> str:
+    """2-D depiction with atoms shaded by signed model-attribution weight.
+
+    Teal: removing the substructure lowers the prediction. Amber: removing it raises it.
+    Shade strength is relative to the largest absolute weight in this molecule.
+    """
+    import numpy as np
+    from rdkit import Chem
+    from rdkit.Chem.Draw import rdMolDraw2D
+
+    mol = Chem.MolFromSmiles(smiles)
+    if mol is None:
+        raise QueryError("cannot parse SMILES")
+    w = np.asarray(weights, dtype=float)
+    top = float(np.abs(w).max()) or 1.0
+    colours, atoms = {}, []
+    for i, v in enumerate(w):
+        strength = min(1.0, abs(v) / top)
+        if strength < 0.08:
+            continue
+        base = (0.04, 0.42, 0.42) if v > 0 else (0.80, 0.45, 0.05)
+        colours[i] = tuple(1 - strength * 0.75 * (1 - c) for c in base)
+        atoms.append(i)
+    drawer = rdMolDraw2D.MolDraw2DSVG(*size)
+    drawer.drawOptions().useBWAtomPalette()
+    rdMolDraw2D.PrepareAndDrawMolecule(drawer, mol, highlightAtoms=atoms,
+                                       highlightAtomColors=colours, highlightBonds=[])  # fmt: skip
+    drawer.FinishDrawing()
+    return drawer.GetDrawingText()
+
+
+def png_data_uri(smiles: str, size: tuple[int, int] = (180, 130)) -> str:
+    """A small PNG depiction as a data URI (table cells render PNG more reliably than SVG)."""
+    import io
+
+    from rdkit import Chem
+    from rdkit.Chem import Draw
+
+    mol = Chem.MolFromSmiles(smiles)
+    if mol is None:
+        return ""
+    buf = io.BytesIO()
+    Draw.MolToImage(mol, size=size).save(buf, format="PNG")
+    return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
+
+
+def max_similarity_to_known(smiles: list[str], known: list[str]):
+    """Largest Morgan Tanimoto similarity of each SMILES to any molecule in ``known`` (numpy)."""
+    import numpy as np
+    from rdkit import Chem, DataStructs
+    from rdkit.Chem import rdFingerprintGenerator
+
+    gen = rdFingerprintGenerator.GetMorganGenerator(radius=2, fpSize=2048)
+
+    def fps(items):
+        out = []
+        for s in items:
+            m = Chem.MolFromSmiles(s)
+            out.append(gen.GetFingerprint(m) if m else None)
+        return out
+
+    ref = [f for f in fps(known) if f is not None]
+    result = np.full(len(smiles), np.nan)
+    for i, f in enumerate(fps(smiles)):
+        if f is not None and ref:
+            result[i] = max(DataStructs.BulkTanimotoSimilarity(f, ref))
+    return result

@@ -140,3 +140,23 @@ Cross-attention and foundation-model encoders, MC dropout, active learning, resi
 attribution, external datasets (BindingDB, PDBbind, BioSNAP), and a GNN beyond the failed v1.0
 gate. See [RESEARCH_REVIEW.md](RESEARCH_REVIEW.md) for why each was left out. Multi-seed training
 covers the two-tower only.
+
+## Product upgrade (second v2 pass)
+
+* **Device management and CUDA.** `src/affinitylens/device.py`, `docs/CUDA.md`. CUDA verified by
+  execution; measured speedups 7.8x to 58x on four workloads; the device is reported, never silently
+  changed.
+* **Uncertainty studies** (`scripts/uncertainty_study.py`, `scripts/mc_dropout_study.py`). Five-seed
+  disagreement tracks absolute error on KIBA (Spearman 0.20 to 0.50 depending on the design) and
+  barely on Davis (-0.08 to 0.09, intervals include zero for cold-drug, cold-protein, cold-both).
+  Monte-Carlo dropout from one checkpoint set gives about the same ranking (KIBA 0.21 to 0.51) and
+  leaves accuracy unchanged (RMSE differences below 0.003). Neither is a calibrated probability.
+* **Explanations.** Occlusion attributions for Morgan bits (mapped to atoms) and sequence segments,
+  labelled as model attribution only. Tested on a linear model with known coefficients and a planted
+  sequence motif.
+* **Interface.** New visual system, six redesigned pages, an Optimiser workspace that runs nine
+  selectors on a user-chosen pool and labels each result proved optimal or heuristic.
+
+Not done: new prediction architectures (cross-attention, new molecular representations), active
+learning, external datasets. A deep-ensemble variant was already available as the five-seed mean
+(`docs/V2_RESULTS.md`, seed study) and is not substituted for the registry models.

@@ -43,8 +43,28 @@ Full tables, contrasts and caveats: [docs/FINAL_RESULTS.md](docs/FINAL_RESULTS.m
   artefacts; missing artefacts produce an explicit message.
 * Per-fold conformal coverage, which the v1.0 pooled mean had hidden.
 
-Not done in v2 (with reasons): cross-attention and foundation-model encoders, MC dropout, active
-learning, external datasets. See [docs/RESEARCH_REVIEW.md](docs/RESEARCH_REVIEW.md).
+## What the second v2 pass adds
+
+* **Device management** (`src/affinitylens/device.py`, [docs/CUDA.md](docs/CUDA.md)): explicit
+  auto/cuda/cpu selection in the app sidebar, no silent fallback, real-kernel CUDA check, VRAM
+  guards, bf16 autocast on CUDA only, GPU telemetry, temperature-gated pacing.
+  Measured CPU vs CUDA (RTX 4060 Laptop): ESM-2 35M 33x, ESM-2 150M 58x, two-tower inference 14x,
+  two-tower training 7.8x (`reports/v2/device_benchmark.json`; CPU timings vary run to run).
+* **Optimiser workspace**: choose a pool, k, diversity penalty, uncertainty aversion and solvers; compare
+  objective, time and proved-optimal vs heuristic status; export selections. Simulated quantum
+  annealing is a classical simulation and was the weakest solver on the example pool.
+* **Explanations** (`explain/attribution.py`): occlusion-based fingerprint-bit/atom and residue-window
+  attribution. These are model attributions, not biological evidence.
+* **Uncertainty studies**: five-seed disagreement and MC dropout against absolute error. Useful on
+  KIBA (Spearman about 0.2-0.5), uninformative on Davis. MC dropout is reported on the Results page,
+  not offered in Predict.
+* Redesigned six-page app with a dark navigation rail, instrument-style readout and GPU status.
+
+Reproduce: `python scripts/benchmark_device.py`, `scripts/uncertainty_study.py`,
+`scripts/mc_dropout_study.py`.
+
+Not done in v2 (with reasons): cross-attention and foundation-model encoders, active
+learning, external datasets; the deep ensemble is only the five-seed mean. See [docs/RESEARCH_REVIEW.md](docs/RESEARCH_REVIEW.md).
 
 ## Documents
 

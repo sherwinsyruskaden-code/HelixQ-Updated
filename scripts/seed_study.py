@@ -21,6 +21,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from affinitylens import device
 from affinitylens.data.prepare import LABEL_COLUMN, load_prepared, load_split
 from affinitylens.models import MODEL_FAMILIES
 from affinitylens.stats.bootstrap import crossed_bootstrap, pair_losses, paired_difference
@@ -39,6 +40,7 @@ def seed_dir(seed: int) -> Path:
 def train(dataset: str, seeds: list[int]) -> None:
     base = load_experiment(ROOT / "configs" / "neural.yaml")
     for s in seeds:
+        device.wait_until_cool(80.0)  # pacing between sequential runs; never touches clocks or fans
         cfg = dataclasses.replace(base, seed=s, name=f"seed{s}")
         run_baselines(
             dataset, cfg, data_dir=ROOT / "data", runs_dir=seed_dir(s), rows=[ROW],

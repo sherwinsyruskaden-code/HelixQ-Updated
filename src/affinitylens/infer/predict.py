@@ -111,6 +111,45 @@ class Predictor:
             entry["conformal_empirical_coverage_90"],
         )  # fmt: skip
 
+    def scorers(self, smiles: str, sequence: str, *, drug_known: bool, protein_known: bool):
+        """Ensemble-mean scoring callables for occlusion, plus the context they use.
+
+        Returns ``(info, drug_vec, protein_vec, score_features, score_sequences)``. Nothing here
+        changes the models; it only evaluates them on modified inputs.
+        """
+        smiles, sequence = clean_inputs(smiles, sequence)
+        design = regime_for(drug_known, protein_known)
+        if design not in self.registry[self.dataset]:
+            raise QueryError(f"no trained model for the {design} regime")
+        entry, models = self._ensemble(design)
+        uses_esm = entry["row"].endswith("_esm")
+        drug_vec = np.hstack(
+            [drug_features.morgan_counts([smiles])[0], drug_features.rdkit_descriptors([smiles])[0]]
+        )
+        protein_vec = self._protein_vector(sequence, uses_esm)
+
+        def score_features(drug_mat: np.ndarray, prot_mat: np.ndarray) -> np.ndarray:
+            n = len(drug_mat)
+            frame = pd.DataFrame(
+                {
+                    "drug_id": [f"v{i}" for i in range(n)],
+                    "protein_id": [f"p{i}" for i in range(n)],
+                    "pkd": 0.0,
+                }
+            )
+            feats = PairFeatures(frame, list(frame.drug_id), list(frame.protein_id),
+                                 [drug_mat], [prot_mat])  # fmt: skip
+            task = TaskData(frame, feats, "pkd")
+            idx = np.arange(n)
+            return np.mean([m.predict(task, idx) for m in models], axis=0)
+
+        def score_sequences(seqs) -> np.ndarray:
+            prot = np.vstack([self._protein_vector(q, uses_esm) for q in seqs])
+            return score_features(np.repeat(drug_vec[None, :], len(prot), axis=0), prot)
+
+        info = {"row": entry["row"], "design": design, "uses_esm": uses_esm}
+        return info, drug_vec, protein_vec, score_features, score_sequences
+
     def predict_many(
         self,
         smiles: list[str],

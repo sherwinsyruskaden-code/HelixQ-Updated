@@ -60,12 +60,14 @@ v1.0 is unchanged. See `docs/V2_RESULTS.md` for numbers, `docs/QUBO.md` for the 
 | Five-seed study of the two-tower (seeds 1-4 on unchanged splits) | `scripts/seed_study.py`, `reports/v2/seed_study_*.json` |
 | Redesigned multi-page app, real charts, WCAG-AA tested palette, browser-checked | `app/views/`, `src/affinitylens/ui/`, `docs/screenshots/` |
 | Batch prediction for candidate lists | `Predictor.predict_many` |
+| Device module, GPU status, CPU-vs-CUDA benchmark (measured) | `src/affinitylens/device.py`, `docs/CUDA.md`, `reports/v2/device_benchmark.json` |
+| Optimiser workspace, occlusion explanations, uncertainty and MC-dropout studies | `app/views/`, `explain/attribution.py`, `reports/v2/*_study.json` |
 
 Findings: redundancy-aware selection removes near-duplicates but does not find more top compounds;
 single-flip SA and the simulated quantum annealer lose to greedy at larger pools while MILP is
 fast and usually proved optimal; the two-tower beats the bias baseline in 5/5 seeds except on
 Davis scaffold/cold-protein/cold-both (0/5) and KIBA cold-protein (3/5, fragile).
 
-**Not done in v2 (so `v2.0` is not claimed):** new architectures, extra datasets, MC-dropout,
-active learning, residue-level attribution. The research review was written without re-fetching
+**Not done in v2 (so `v2.0` is not claimed):** new architectures, extra datasets, active
+learning. MC dropout was evaluated (no RMSE gain, not in the Predict UI). Occlusion attribution exists. The research review was written without re-fetching
 references.

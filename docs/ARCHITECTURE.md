@@ -38,7 +38,9 @@ registry (evaluated checkpoints only) -> inference module -> Streamlit demo
 | `registry` | per (dataset, design) row chosen from validation scores; test results attached for display | 9 | implemented |
 | `infer` | five-fold-ensemble prediction for arbitrary SMILES/sequence pairs, `predict_many` for lists | 9, v2 | implemented |
 | `optimize` | QUBO construction, exact/MILP/annealing solvers, baselines, retrospective pools | v2 | implemented |
-| `ui` | theme and contrast checks, data loaders, Altair charts, molecule/protein description | v2 | implemented |
+| `device` | explicit CPU/CUDA selection, VRAM guards, autocast, telemetry, thermal pacing | v2 | implemented |
+| `explain.attribution` | occlusion attribution for fingerprint bits, atoms and residue windows | v2 | implemented |
+| `ui` | theme and contrast checks, data loaders, Altair charts, molecule/protein description, shared candidate-pool builder (`ui/pools.py`) | v2 | implemented |
 
 Top-level non-package directories: `configs/` (YAML), `data/` (git-ignored, manifest only),
 `tests/`, `scripts/`, `reports/` (generated tables and model cards, Phase 8+), `docs/`.
