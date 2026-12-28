@@ -7,15 +7,23 @@ from datetime import UTC, datetime
 import numpy as np
 import pandas as pd
 import streamlit as st
+import streamlit.components.v1 as components
 
 from affinitylens import device
 from affinitylens.data.prepare import load_prepared
 from affinitylens.explain import attribution
 from affinitylens.infer import Predictor, QueryError
 from affinitylens.infer.predict import clean_inputs, drug_block, known_entities
-from affinitylens.ui import charts, chem, data, theme
+from affinitylens.ui import charts, chem, data, theme, viewer
 
 theme.apply()
+
+
+@st.cache_data(show_spinner=False)
+def conformers(smiles: str):
+    return viewer.build_molecule(smiles, n_confs=5)
+
+
 theme.header(
     "Predict",
     "Score one drug against one protein with saved cross-validation checkpoints. Whether the "
@@ -230,9 +238,30 @@ theme.callout(
     "is a spread, not a calibrated probability.",
 )
 
-tab_unc, tab_exp, tab_sim, tab_rep = st.tabs(
-    ["Uncertainty", "Explanation", "Similar compounds", "Report"]
+tab_unc, tab_3d, tab_exp, tab_sim, tab_rep = st.tabs(
+    ["Uncertainty", "3D shape", "Explanation", "Similar compounds", "Report"]
 )
+
+with tab_3d:
+    shape = conformers(res["smiles"])
+    if shape is None:
+        theme.callout("note", "A 3D shape could not be computed for this molecule.")
+    else:
+        components.html(
+            viewer.scene_html(
+                [
+                    {
+                        "name": "Query molecule",
+                        "detail": f"predicted {pred.value:.2f} {unit}",
+                        **shape,
+                    }
+                ],
+                height=460,
+                aria="3D structure of the query molecule",
+            ),
+            height=476,
+        )
+        st.caption(viewer.NOTE)
 
 with tab_unc:
     members = pd.DataFrame(

@@ -22,14 +22,19 @@ st.logo(
     str(HERE / "assets" / "logo.svg"), icon_image=str(HERE / "assets" / "mark.svg"), size="large"
 )
 
-pages = [
-    st.Page(HERE / "views" / "overview.py", title="Overview", default=True),
-    st.Page(HERE / "views" / "predict.py", title="Predict", url_path="predict"),
-    st.Page(HERE / "views" / "candidates.py", title="Candidates", url_path="candidates"),
-    st.Page(HERE / "views" / "optimisation.py", title="Optimiser", url_path="optimiser"),
-    st.Page(HERE / "views" / "results.py", title="Results", url_path="results"),
-    st.Page(HERE / "views" / "methods.py", title="Methods", url_path="methods"),
-]
+pages = {
+    "Start": [st.Page(HERE / "views" / "overview.py", title="Home", default=True)],
+    "Discover": [
+        st.Page(HERE / "views" / "shortlist.py", title="Shortlist in 3D", url_path="shortlist"),
+        st.Page(HERE / "views" / "predict.py", title="Check a molecule", url_path="predict"),
+        st.Page(HERE / "views" / "candidates.py", title="Browse candidates", url_path="candidates"),
+    ],
+    "Lab": [
+        st.Page(HERE / "views" / "optimisation.py", title="Optimiser lab", url_path="optimiser"),
+        st.Page(HERE / "views" / "results.py", title="Results", url_path="results"),
+        st.Page(HERE / "views" / "methods.py", title="Methods", url_path="methods"),
+    ],
+}
 nav = st.navigation(pages)
 
 with st.sidebar:

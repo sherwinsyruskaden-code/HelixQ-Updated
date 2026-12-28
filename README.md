@@ -58,7 +58,13 @@ Full tables, contrasts and caveats: [docs/FINAL_RESULTS.md](docs/FINAL_RESULTS.m
 * **Uncertainty studies**: five-seed disagreement and MC dropout against absolute error. Useful on
   KIBA (Spearman about 0.2-0.5), uninformative on Davis. MC dropout is reported on the Results page,
   not offered in Predict.
-* Redesigned six-page app with a dark navigation rail, instrument-style readout and GPU status.
+* **A task-first app**: Home offers three plain tasks (3D shortlist, check a molecule, browse
+  candidates); the technical pages sit under "Lab". The **Shortlist in 3D** page picks a target,
+  solves for a diverse shortlist (exact solver, proved optimal when it finishes) and draws each
+  compound as a rotatable 3D structure. Shapes are RDKit conformers (ETKDG plus MMFF94) of the
+  molecule alone, not docked poses; the viewer is a small self-contained script with no external
+  libraries. AffinityLens ranks existing or pasted compounds; it does not generate new molecules.
+* Dark navigation rail, instrument-style prediction readout and GPU status.
 
 Reproduce: `python scripts/benchmark_device.py`, `scripts/uncertainty_study.py`,
 `scripts/mc_dropout_study.py`.

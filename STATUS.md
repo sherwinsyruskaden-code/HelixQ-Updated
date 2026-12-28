@@ -61,6 +61,7 @@ v1.0 is unchanged. See `docs/V2_RESULTS.md` for numbers, `docs/QUBO.md` for the 
 | Redesigned multi-page app, real charts, WCAG-AA tested palette, browser-checked | `app/views/`, `src/affinitylens/ui/`, `docs/screenshots/` |
 | Batch prediction for candidate lists | `Predictor.predict_many` |
 | Device module, GPU status, CPU-vs-CUDA benchmark (measured) | `src/affinitylens/device.py`, `docs/CUDA.md`, `reports/v2/device_benchmark.json` |
+| Task-first Home, Shortlist in 3D page, offline conformer viewer (shapes are not binding poses) | `app/views/shortlist.py`, `src/affinitylens/ui/viewer.py` |
 | Optimiser workspace, occlusion explanations, uncertainty and MC-dropout studies | `app/views/`, `explain/attribution.py`, `reports/v2/*_study.json` |
 
 Findings: redundancy-aware selection removes near-duplicates but does not find more top compounds;

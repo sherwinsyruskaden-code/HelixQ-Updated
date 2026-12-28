@@ -208,6 +208,27 @@ a:focus-visible, [role="radio"]:focus-visible {{
 .al-readout-foot {{ display:flex; flex-wrap:wrap; gap:.4rem 1.6rem; margin-top:.5rem;
                    font-size:{t["secondary"][0]}px; color:{MUTED}; }}
 .al-readout-foot b {{ color:{INK}; font-variant-numeric:tabular-nums; }}
+.al-steps {{ display:flex; flex-wrap:wrap; gap:.5rem 1rem; margin:.2rem 0 1rem 0; }}
+.al-steps span {{ display:flex; align-items:center; gap:.5rem; font-weight:600; color:{INK};
+                 font-size:{t["label"][0]}px; }}
+.al-steps b {{ display:inline-flex; width:1.5rem; height:1.5rem; border-radius:50%;
+              align-items:center; justify-content:center; background:{ACCENT}; color:#fff;
+              font-size:12px; }}
+.stMain .st-key-panel_hero {{
+  background:radial-gradient(120% 120% at 80% 20%,#173B3D 0%,{RAIL} 60%);
+  border:1px solid #000; border-radius:14px; padding:2rem 2.2rem; }}
+.stMain .st-key-panel_hero, .stMain .st-key-panel_hero :is(p, h1, h2, li) {{
+  color:{RAIL_TEXT} !important; }}
+.stMain .st-key-panel_hero [data-testid="stCaptionContainer"] {{
+  color:{RAIL_MUTED} !important; }}
+.al-hero h1 {{ font-size:40px; line-height:1.08; font-weight:700; margin:0 0 .8rem 0;
+              letter-spacing:-.025em; max-width:15ch; }}
+.al-hero p {{ font-size:16px; line-height:1.55; color:{RAIL_MUTED} !important; max-width:44ch; }}
+.stMain .st-key-panel_hero a {{
+  background:{RAIL_ACCENT}; color:#06262A !important; border-radius:8px;
+  padding:.55rem .95rem; font-weight:650; text-decoration:none !important; }}
+.stMain .st-key-panel_hero a p {{ color:#06262A !important; margin:0; }}
+.stMain div[class*="st-key-panel_task"] {{ border-top:3px solid {ACCENT}; min-height:15rem; }}
 .al-key {{ display:flex; flex-wrap:wrap; gap:.3rem 1.2rem; font-size:{t["label"][0]}px;
           color:{MUTED}; margin:.2rem 0 .8rem 0; }}
 .al-key i {{ display:inline-block; vertical-align:middle; margin-right:.35rem; }}

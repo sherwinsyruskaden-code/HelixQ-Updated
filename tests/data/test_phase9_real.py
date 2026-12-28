@@ -120,6 +120,16 @@ def test_optimiser_runs_every_solver_and_labels_optimality():
     assert milp.objective <= best + 1e-9  # the exact solver is never beaten by a feasible heuristic
 
 
+def test_shortlist_page_selects_k_compounds_and_renders_3d():
+    at = _page("shortlist").run()
+    assert not at.exception, [e.value for e in at.exception]
+    next(b for b in at.button if b.label == "Find the shortlist").click().run()
+    assert not at.exception, [e.value for e in at.exception]
+    out = at.session_state["shortlist"]
+    assert len(out["idx"]) == 6
+    assert out["proved"]
+
+
 def test_pages_report_missing_artefacts_instead_of_inventing_output(tmp_path, monkeypatch):
     from affinitylens.ui import data
 
