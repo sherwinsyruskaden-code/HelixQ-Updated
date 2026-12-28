@@ -20,8 +20,6 @@ from pathlib import Path
 
 import numpy as np
 
-from affinitylens.device import get_device
-
 MAX_RESIDUES = 1022
 STRIDE = 511
 
@@ -87,6 +85,8 @@ def _load_encoder(model_dir: Path) -> Encoder:
     import torch
     from transformers import AutoTokenizer, EsmModel
 
+    from affinitylens.device import get_device
+
     device = get_device()
     dtype = torch.float16 if device.type == "cuda" else torch.float32
     tokenizer = AutoTokenizer.from_pretrained(str(model_dir), local_files_only=True)
@@ -110,6 +110,7 @@ _ENCODERS: dict[tuple[str, str], Encoder] = {}
 def cached_encoder(model_dir: Path) -> Encoder:
     """One resident encoder per (weights, device); a device change drops the old one first."""
     from affinitylens import device as dev
+    from affinitylens.device import get_device
 
     key = (str(model_dir), str(get_device()))
     if key not in _ENCODERS:

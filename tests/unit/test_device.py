@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 import pytest
-import torch
 
-from affinitylens import device as dv
+torch = pytest.importorskip("torch")
+
+from affinitylens import device as dv  # noqa: E402
 
 
 def test_cpu_is_always_resolvable() -> None:
