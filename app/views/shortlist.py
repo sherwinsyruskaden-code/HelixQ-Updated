@@ -84,87 +84,82 @@ else:
     if st.session_state.get("inspect") not in ids:
         st.session_state["inspect"] = ids[0]
 
-    with tab_list:
-        left, right = st.columns([5, 6], gap="large")
-        with left:
-            for row in sl.itertuples():
-                a, b = st.columns([6, 1.2], vertical_alignment="center")
-                a.markdown(discovery_ui.candidate_row(row, unit), unsafe_allow_html=True)
-                chosen = row.candidate_id == st.session_state["inspect"]
-                if b.button(
-                    "Viewing" if chosen else "Inspect",
-                    key=f"ins_{row.candidate_id}",
-                    disabled=chosen,
-                ):
-                    st.session_state["inspect"] = row.candidate_id
-                    st.rerun()
-        with right:
-            c = sl[sl.candidate_id == st.session_state["inspect"]].iloc[0]
-            st.markdown(f"#### Rank {c['rank']}: {c.candidate_id}")
-            t2d, t3d = st.tabs(["2D structure", "3D shape"])
-            with t2d:
-                uri = chem.svg_data_uri(chem.depiction_svg(c.smiles, (520, 340)))
-                st.markdown(
-                    f'<img src="{uri}" style="width:100%;max-width:520px">', unsafe_allow_html=True
+    @st.dialog("Candidate details", width="large")
+    def _detail(cid: str) -> None:
+        c = sl[sl.candidate_id == cid].iloc[0]
+        st.markdown(f"#### Rank {c['rank']}: {c.candidate_id}")
+        t2d, t3d = st.tabs(["2D structure", "3D shape"])
+        with t2d:
+            uri = chem.svg_data_uri(chem.depiction_svg(c.smiles, (520, 340)))
+            st.markdown(
+                f'<img src="{uri}" style="width:100%;max-width:520px">', unsafe_allow_html=True
+            )
+        with t3d:
+            shape = conformers(c.smiles)
+            if shape is None:
+                theme.callout("note", "A 3D shape could not be computed for this molecule.")
+            else:
+                components.html(
+                    viewer.scene_html(
+                        [
+                            {
+                                "name": c.candidate_id,
+                                "detail": f"predicted {unit} {c.pred:.2f}",
+                                **shape,
+                            }
+                        ],
+                        height=380,
+                        aria=f"3D shape of {c.candidate_id}",
+                    ),
+                    height=396,
                 )
-            with t3d:
-                shape = conformers(c.smiles)
-                if shape is None:
-                    theme.callout("note", "A 3D shape could not be computed for this molecule.")
-                else:
-                    components.html(
-                        viewer.scene_html(
-                            [
-                                {
-                                    "name": c.candidate_id,
-                                    "detail": f"predicted {unit} {c.pred:.2f}",
-                                    **shape,
-                                }
-                            ],
-                            height=380,
-                            aria=f"3D shape of {c.candidate_id}",
-                        ),
-                        height=396,
-                    )
-                    st.caption(viewer.NOTE)
-            st.markdown(f"**Why it ranked here.** {c.why}")
-            conf, _ = discovery_ui.confidence(c.spread, bool(c.in_domain))
-            nl, _ = discovery_ui.NOVELTY_LABEL.get(
-                c.novelty, discovery_ui.NOVELTY_LABEL["not_checked"]
-            )
-            theme.key_values(
-                [
-                    (
-                        "Predicted " + unit,
-                        f"{c.pred:.2f} (90% interval {c.low:.2f} to {c.high:.2f})",
-                    ),
-                    ("In plain terms", discovery_ui.potency_text(c.pred, measurement)),
-                    ("How sure", f"{conf}; model spread {c.spread:.2f}"),
-                    (
-                        "Closest training compound",
-                        f"similarity {c.nearest_training_similarity:.2f}",
-                    ),
-                    ("Novelty", f"{nl}. Searched: {', '.join(c.novelty_checked)}"),
-                    (
-                        "Structure checks",
-                        f"passed; synthetic accessibility {c.sa_score:.1f} of 10"
-                        + (f"; warnings: {'; '.join(c.warnings)}" if len(c.warnings) else ""),
-                    ),
-                    (
-                        "Size and polarity",
-                        f"MW {c.mol_weight:.0f}, logP {c.logp:.1f}, TPSA {c.tpsa:.0f}, "
-                        f"{c.hbd:.0f} H-donors, {c.hba:.0f} H-acceptors, QED {c.qed:.2f}",
-                    ),
-                    (
-                        "Diversity",
-                        f"nearest other shortlisted compound {c.nearest_shortlisted_id}, "
-                        f"similarity {c.nearest_shortlisted_similarity:.2f}",
-                    ),
-                    ("Origin", f"{c.method}; seed {c.seed}; {c.generator}"),
-                ]
-            )
-            st.markdown("**Canonical SMILES**")
-            st.code(c.smiles, language=None)
+                st.caption(viewer.NOTE)
+        st.markdown(f"**Why it ranked here.** {c.why}")
+        conf, _ = discovery_ui.confidence(c.spread, bool(c.in_domain))
+        nl, _ = discovery_ui.NOVELTY_LABEL.get(c.novelty, discovery_ui.NOVELTY_LABEL["not_checked"])
+        theme.key_values(
+            [
+                (
+                    "Predicted " + unit,
+                    f"{c.pred:.2f} (90% interval {c.low:.2f} to {c.high:.2f})",
+                ),
+                ("In plain terms", discovery_ui.potency_text(c.pred, measurement)),
+                ("How sure", f"{conf}; model spread {c.spread:.2f}"),
+                (
+                    "Closest training compound",
+                    f"similarity {c.nearest_training_similarity:.2f}",
+                ),
+                ("Novelty", f"{nl}. Searched: {', '.join(c.novelty_checked)}"),
+                (
+                    "Structure checks",
+                    f"passed; synthetic accessibility {c.sa_score:.1f} of 10"
+                    + (f"; warnings: {'; '.join(c.warnings)}" if len(c.warnings) else ""),
+                ),
+                (
+                    "Size and polarity",
+                    f"MW {c.mol_weight:.0f}, logP {c.logp:.1f}, TPSA {c.tpsa:.0f}, "
+                    f"{c.hbd:.0f} H-donors, {c.hba:.0f} H-acceptors, QED {c.qed:.2f}",
+                ),
+                (
+                    "Diversity",
+                    f"nearest other shortlisted compound {c.nearest_shortlisted_id}, "
+                    f"similarity {c.nearest_shortlisted_similarity:.2f}",
+                ),
+                ("Origin", f"{c.method}; seed {c.seed}; {c.generator}"),
+            ]
+        )
+        st.markdown("**Canonical SMILES**")
+        st.code(c.smiles, language=None)
+
+    with tab_list:
+        st.caption(
+            "Select Details on a row for its 2D drawing, interactive 3D shape and full record."
+        )
+        for row in sl.itertuples():
+            a, b = st.columns([6, 1.2], vertical_alignment="center")
+            a.markdown(discovery_ui.candidate_row(row, unit), unsafe_allow_html=True)
+            if b.button("Details", key=f"ins_{row.candidate_id}"):
+                _detail(row.candidate_id)
 
     with tab_cmp:
         pick = st.multiselect(
