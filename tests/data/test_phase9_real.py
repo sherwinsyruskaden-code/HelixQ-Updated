@@ -101,7 +101,7 @@ def test_predict_page_explains_a_prediction():
 
 
 @pytest.mark.parametrize(
-    "name", ["overview", "results", "methods", "candidates", "discover", "technical"]
+    "name", ["start", "overview", "results", "methods", "candidates", "discover", "technical"]
 )
 def test_read_only_pages_render_from_real_reports(name):
     at = _page(name).run()
