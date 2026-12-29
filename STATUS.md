@@ -1,5 +1,7 @@
 # STATUS
 
+> Branch `feature/discovery-platform` adds the discovery platform (see `docs/DISCOVERY.md`). The text below describes release `v1.0`.
+
 Honest state of the repository at release `v1.0`. Every claim here is backed by something in the
 tree, by a command recorded in `docs/`, or by the committed outputs under `reports/final/`.
 

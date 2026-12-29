@@ -12,6 +12,16 @@ Every number in `docs/` is produced by code in this repository from the outputs 
 `reports/` or `runs/`. This is a research benchmark, not a tool for decisions about real
 compounds.
 
+## Discovery platform (branch `feature/discovery-platform`)
+
+The app now starts from a **target protein** instead of a benchmark table: pick a disease
+demonstration (COVID-19 Mpro, EGFR, HIV-1 protease, acetylcholinesterase), enter a sequence, or load a
+UniProt entry; the platform proposes compounds, filters them, estimates potency with a model trained
+on that target's own ChEMBL data, checks novelty and feasibility separately, and returns up to ten
+varied candidates with 2D and 3D views, comparison and export. Models are labelled validated or
+exploratory by a written rule. Nothing is docked and 3D shapes are not binding poses.
+Details, limits and results: [docs/DISCOVERY.md](docs/DISCOVERY.md).
+
 ## Headline findings (test folds, one seed; intervals are entity-bootstrap 95 % CIs)
 
 Full tables, contrasts and caveats: [docs/FINAL_RESULTS.md](docs/FINAL_RESULTS.md).

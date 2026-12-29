@@ -42,6 +42,11 @@ registry (evaluated checkpoints only) -> inference module -> Streamlit demo
 | `explain.attribution` | occlusion attribution for fingerprint bits, atoms and residue windows | v2 | implemented |
 | `ui` | theme and contrast checks, data loaders, Altair charts, molecule/protein description, shared candidate-pool builder (`ui/pools.py`), offline 3D conformer viewer (`ui/viewer.py`) | v2 | implemented |
 
+`discovery/` (v3): `targets` (verified sequences, support gate), `chembl`/`curate`/`evidence` (measured data),
+`targetmodel` (per-target model and validation), `generate`, `chemcheck` (feasibility rules), `novelty`,
+`rank` (score plus QUBO selection), `structures` (verified PDB complexes), `pipeline` (staged run).
+`ui/discovery_ui.py` and `ui/proteinviewer.py` support the Discover and Results pages. See `docs/DISCOVERY.md`.
+
 Top-level non-package directories: `configs/` (YAML), `data/` (git-ignored, manifest only),
 `tests/`, `scripts/`, `reports/` (generated tables and model cards, Phase 8+), `docs/`.
 `app/` holds the Streamlit demo.
