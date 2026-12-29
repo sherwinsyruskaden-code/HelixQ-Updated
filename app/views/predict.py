@@ -25,9 +25,11 @@ def conformers(smiles: str):
 
 
 theme.header(
-    "Predict",
-    "Score one drug against one protein with saved cross-validation checkpoints. Whether the "
-    "drug and protein were seen in training decides which model answers.",
+    "Check a molecule",
+    "Score one drug against one protein with the Davis/KIBA kinase models (saved cross-validation "
+    "checkpoints). These models were trained on kinases only. Whether the drug and protein were "
+    "seen in training decides which model answers.",
+    side=theme.device_chip(),
 )
 
 ready, why = data.artefacts_ready()

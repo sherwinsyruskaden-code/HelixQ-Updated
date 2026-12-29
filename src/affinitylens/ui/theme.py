@@ -175,6 +175,43 @@ a:focus-visible, [role="radio"]:focus-visible {{
 .al-chip.predicted::before {{ background:transparent; border:2px solid {ACCENT}; }}
 .al-chip.measured::before {{ background:{INK}; }}
 .al-chip.plain::before {{ display:none; }}
+.al-chip.good {{ background:{SUCCESS_BG}; border-color:#B7D9C2; color:{SUCCESS}; }}
+.al-chip.good::before {{ background:{SUCCESS}; }}
+.al-chip.bad {{ background:{ERROR_BG}; border-color:#EBC3C0; color:{ERROR}; }}
+.al-chip.bad::before {{ background:{ERROR}; }}
+.al-chip.info {{ background:{INFO_BG}; border-color:#C2D3EC; color:{INFO}; }}
+.al-chip.info::before {{ background:{INFO}; }}
+.al-chip.caution {{ background:{WARNING_BG}; border-color:#EBD6A4; color:{WARNING}; }}
+.al-chip.caution::before {{ background:{WARNING}; }}
+.al-steps-flow {{ display:grid; grid-template-columns:repeat(5,1fr); gap:0; margin:.4rem 0 1.4rem 0;
+  border-top:2px solid {INK}; }}
+.al-steps-flow div {{ padding:.8rem 1rem .4rem 0; }}
+.al-steps-flow b {{ display:block; font-size:{t["card"][0]}px; margin-bottom:.2rem; }}
+.al-steps-flow span {{ color:{MUTED}; font-size:{t["secondary"][0]}px; line-height:1.45; }}
+.al-steps-flow i {{ font-style:normal; font-weight:700; color:{ACCENT}; margin-right:.4rem; }}
+.al-cand {{ display:grid; grid-template-columns:2.4rem 150px 1fr; gap:.9rem; align-items:center;
+  padding:.7rem .2rem; border-bottom:1px solid {BORDER}; }}
+.al-cand-rank {{ font-size:26px; font-weight:700; color:{ACCENT}; text-align:center; }}
+.al-cand img {{ width:150px; height:105px; object-fit:contain; background:#fff;
+  border:1px solid {BORDER}; border-radius:6px; }}
+.al-cand-id {{ font-weight:650; font-size:{t["card"][0]}px; }}
+.al-cand-meta {{ color:{MUTED}; font-size:{t["secondary"][0]}px; margin:.1rem 0 .35rem 0; }}
+.al-cand-chips {{ display:flex; flex-wrap:wrap; gap:.35rem; }}
+.al-funnel {{ display:flex; flex-wrap:wrap; gap:0; margin:.2rem 0 1rem 0; }}
+.al-funnel div {{ padding:.5rem 1.2rem .5rem 0; margin-right:1.2rem; border-right:1px solid {BORDER}; }}
+.al-funnel div:last-child {{ border-right:0; }}
+.al-funnel b {{ display:block; font-size:24px; line-height:1.1; font-variant-numeric:tabular-nums; }}
+.al-funnel span {{ color:{MUTED}; font-size:{t["secondary"][0]}px; }}
+.al-target {{ border:1px solid {BORDER}; border-left:4px solid {ACCENT}; background:{SURFACE};
+  padding:1rem 1.2rem; border-radius:6px; }}
+.al-target h3 {{ margin:.1rem 0 .3rem 0; }}
+.al-seq {{ font-family:{FONT_MONO}; font-size:12.5px; line-height:1.6; word-break:break-all;
+  color:{INK}; background:#F3F5F7; padding:.7rem .9rem; border-radius:4px; }}
+.al-check {{ margin:.15rem 0; font-size:{t["secondary"][0]}px; }}
+.al-check b {{ display:inline-block; min-width:4.6rem; }}
+.al-check .ok {{ color:{SUCCESS}; }} .al-check .no {{ color:{ERROR}; }} .al-check .nt {{ color:{WARNING}; }}
+@media (max-width:900px) {{ .al-steps-flow {{ grid-template-columns:1fr 1fr; }}
+  .al-cand {{ grid-template-columns:2rem 110px 1fr; }} .al-cand img {{ width:110px; height:80px; }} }}
 
 /* stat cards */
 .al-stat {{ background:{SURFACE}; border:1px solid {BORDER}; border-top:3px solid {INK};
@@ -300,7 +337,7 @@ def header(title: str, subtitle: str = "", *, side: str | None = None) -> None:
     import streamlit as st
 
     sub = f"<p>{escape(subtitle)}</p>" if subtitle else ""
-    right = side if side is not None else device_chip()
+    right = side if side is not None else ""
     st.markdown(
         f'<div class="al-header"><div><h1>{escape(title)}</h1>{sub}</div>'
         f'<div class="al-header-side">{right}</div></div>',

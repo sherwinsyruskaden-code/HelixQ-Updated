@@ -1,0 +1,99 @@
+{
+ "generated": "2026-12-29T15:39:30+00:00",
+ "licence": "UniProt data are CC BY 4.0; ChEMBL is CC BY-SA 3.0.",
+ "targets": [
+  {
+   "key": "covid19_mpro",
+   "disease": "COVID-19",
+   "name": "SARS-CoV-2 main protease (Mpro, 3C-like proteinase, nsp5)",
+   "organism": "Severe acute respiratory syndrome coronavirus 2",
+   "accession": "P0DTD1",
+   "sequence": "SGFRKMAFPSGKVEGCMVQVTCGTTTLNGLWLDDVVYCPRHVICTSEDMLNPNYEDLLIRKSNHNFLVQAGNVQLRVIGHSMQNCVLKLKVDTANPKTPKYKFVRIQPGQTFSVLACYNGSPSGVYQCAMRPNFTIKGSFLNGSCGSVGFNIDYDCVSFCYMHHMELPTGVHAGTDLEGNFYGPFVDRQTAQAAGTDTTITVNVLAWLYAAVINGDRWFLNRFTTTLNDFNLVAMKYNYEPLTQDHVDILGPLSAQTGIAVLDMCASLKELLQNGMNGRTILGSALLEDEFTPFDVVRQCSGVTFQ",
+   "source": "UniProtKB",
+   "chain": "3C-like proteinase nsp5",
+   "residues": [
+    3264,
+    3569
+   ],
+   "retrieved": "2026-12-29",
+   "sequence_sha256": "50ec190141bd451b4b7efdf7378d3a516e559004b5335ab9bb341a596691c92e",
+   "chembl_target": "CHEMBL4523582",
+   "rationale": "The viral protease that cuts the replicase polyprotein; the target of nirmatrelvir.",
+   "assay_include": "3C|main protease|Mpro|3CL|nsp5",
+   "assay_exclude": "papain|PLpro|PL-pro|nsp3",
+   "verified": true,
+   "notes": [
+    "ChEMBL CHEMBL4523582 (Replicase polyprotein 1ab, Severe acute respiratory syndrome coronavirus 2), UniProt P0DTD1, sequence identity to this target 100%."
+   ]
+  },
+  {
+   "key": "cancer_egfr",
+   "disease": "Cancer (non-small-cell lung cancer)",
+   "name": "Epidermal growth factor receptor (EGFR)",
+   "organism": "Homo sapiens",
+   "accession": "P00533",
+   "sequence": "MRPSGTAGAALLALLAALCPASRALEEKKVCQGTSNKLTQLGTFEDHFLSLQRMFNNCEVVLGNLEITYVQRNYDLSFLKTIQEVAGYVLIALNTVERIPLENLQIIRGNMYYENSYALAVLSNYDANKTGLKELPMRNLQEILHGAVRFSNNPALCNVESIQWRDIVSSDFLSNMSMDFQNHLGSCQKCDPSCPNGSCWGAGEENCQKLTKIICAQQCSGRCRGKSPSDCCHNQCAAGCTGPRESDCLVCRKFRDEATCKDTCPPLMLYNPTTYQMDVNPEGKYSFGATCVKKCPRNYVVTDHGSCVRACGADSYEMEEDGVRKCKKCEGPCRKVCNGIGIGEFKDSLSINATNIKHFKNCTSISGDLHILPVAFRGDSFTHTPPLDPQELDILKTVKEITGFLLIQAWPENRTDLHAFENLEIIRGRTKQHGQFSLAVVSLNITSLGLRSLKEISDGDVIISGNKNLCYANTINWKKLFGTSGQKTKIISNRGENSCKATGQVCHALCSPEGCWGPEPRDCVSCRNVSRGRECVDKCNLLEGEPREFVENSECIQCHPECLPQAMNITCTGRGPDNCIQCAHYIDGPHCVKTCPAGVMGENNTLVWKYADAGHVCHLCHPNCTYGCTGPGLEGCPTNGPKIPSIATGMVGALLLLLVVALGIGLFMRRRHIVRKRTLRRLLQERELVEPLTPSGEAPNQALLRILKETEFKKIKVLGSGAFGTVYKGLWIPEGEKVKIPVAIKELREATSPKANKEILDEAYVMASVDNPHVCRLLGICLTSTVQLITQLMPFGCLLDYVREHKDNIGSQYLLNWCVQIAKGMNYLEDRRLVHRDLAARNVLVKTPQHVKITDFGLAKLLGAEEKEYHAEGGKVPIKWMALESILHRIYTHQSDVWSYGVTVWELMTFGSKPYDGIPASEISSILEKGERLPQPPICTIDVYMIMVKCWMIDADSRPKFRELIIEFSKMARDPQRYLVIQGDERMHLPSPTDSNFYRALMDEEDMDDVVDADEYLIPQQGFFSSPSTSRTPLLSSLSATSNNSTVACIDRNGLQSCPIKEDSFLQRYSSDPTGALTEDSIDDTFLPVPEYINQSVPKRPAGSVQNPVYHNQPLNPAPSRDPHYQDPHSTAVGNPEYLNTVQPTCVNSTFDSPAHWAQKGSHQISLDNPDYQQDFFPKEAKPNGIFKGSTAENAEYLRVAPQSSEFIGA",
+   "source": "UniProtKB",
+   "chain": null,
+   "residues": null,
+   "retrieved": "2026-12-29",
+   "sequence_sha256": "dbb4583267ad40a7dfd854ee3c44ce4be38e137d0570e3eb76cf1854a74e7246",
+   "chembl_target": "CHEMBL203",
+   "rationale": "A receptor tyrosine kinase; target of erlotinib, gefitinib and osimertinib.",
+   "assay_include": null,
+   "assay_exclude": null,
+   "verified": true,
+   "notes": [
+    "ChEMBL CHEMBL203 (Epidermal growth factor receptor, Homo sapiens), UniProt P00533, sequence identity to this target 100%."
+   ]
+  },
+  {
+   "key": "hiv_protease",
+   "disease": "HIV/AIDS",
+   "name": "HIV-1 protease",
+   "organism": "Human immunodeficiency virus type 1 group M subtype B (isolate HXB2)",
+   "accession": "P04585",
+   "sequence": "PQVTLWQRPLVTIKIGGQLKEALLDTGADDTVLEEMSLPGRWKPKMIGGIGGFIKVRQYDQILIEICGHKAIGTVLVGPTPVNIIGRNLLTQIGCTLNF",
+   "source": "UniProtKB",
+   "chain": "Protease",
+   "residues": [
+    489,
+    587
+   ],
+   "retrieved": "2026-12-29",
+   "sequence_sha256": "bcfeee4a4c8de8d89e78ca7811a9011aa5b7a6d51f2185152e7023c43deacf00",
+   "chembl_target": "CHEMBL243",
+   "rationale": "The viral aspartic protease that matures virus particles; target of ritonavir and darunavir.",
+   "assay_include": null,
+   "assay_exclude": null,
+   "verified": true,
+   "notes": [
+    "ChEMBL CHEMBL243 (Human immunodeficiency virus type 1 protease, Human immunodeficiency virus 1), UniProt Q72874, sequence identity to this target 100%."
+   ]
+  },
+  {
+   "key": "alzheimers_ache",
+   "disease": "Alzheimer's disease (symptomatic treatment)",
+   "name": "Acetylcholinesterase (AChE)",
+   "organism": "Homo sapiens",
+   "accession": "P22303",
+   "sequence": "EGREDAELLVTVRGGRLRGIRLKTPGGPVSAFLGIPFAEPPMGPRRFLPPEPKQPWSGVVDATTFQSVCYQYVDTLYPGFEGTEMWNPNRELSEDCLYLNVWTPYPRPTSPTPVLVWIYGGGFYSGASSLDVYDGRFLVQAERTVLVSMNYRVGAFGFLALPGSREAPGNVGLLDQRLALQWVQENVAAFGGDPTSVTLFGESAGAASVGMHLLSPPSRGLFHRAVLQSGAPNGPWATVGMGEARRRATQLAHLVGCPPGGTGGNDTELVACLRTRPAQVLVNHEWHVLPQESVFRFSFVPVVDGDFLSDTPEALINAGDFHGLQVLVGVVKDEGSYFLVYGAPGFSKDNESLISRAEFLAGVRVGVPQVSDLAAEAVVLHYTDWLHPEDPARLREALSDVVGDHNVVCPVAQLAGRLAAQGARVYAYVFEHRASTLSWPLWMGVPHGYEIEFIFGIPLDPSRNYTAEEKIFAQRLMRYWANFARTGDPNEPRDPKAPQWPPYTAGAQQYVSLDLRPLEVRRGLRAQACAFWNRFLPKLLSATDTLDEAERQWKAEFHRWSSYMVHWKNQFDHYSKQDRCSDL",
+   "source": "UniProtKB",
+   "chain": "Acetylcholinesterase",
+   "residues": [
+    32,
+    614
+   ],
+   "retrieved": "2026-12-29",
+   "sequence_sha256": "b5db97836a739e0eee92ef5e185431d900a1a16f9170041d2d5a55aba8b80475",
+   "chembl_target": "CHEMBL220",
+   "rationale": "The enzyme inhibited by donepezil, galantamine and rivastigmine, the approved symptomatic Alzheimer's drugs. It treats symptoms; it is not a disease-modifying target.",
+   "assay_include": null,
+   "assay_exclude": null,
+   "verified": true,
+   "notes": [
+    "ChEMBL CHEMBL220 (Acetylcholinesterase, Homo sapiens), UniProt P22303, sequence identity to this target 100%."
+   ]
+  }
+ ]
+}

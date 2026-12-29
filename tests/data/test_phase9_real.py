@@ -100,7 +100,9 @@ def test_predict_page_explains_a_prediction():
     assert len(ex["per"]) == len(at.session_state["result"]["sequence"])
 
 
-@pytest.mark.parametrize("name", ["overview", "results", "methods", "candidates"])
+@pytest.mark.parametrize(
+    "name", ["overview", "results", "methods", "candidates", "discover", "technical"]
+)
 def test_read_only_pages_render_from_real_reports(name):
     at = _page(name).run()
     assert not at.exception, [e.value for e in at.exception]
@@ -120,14 +122,10 @@ def test_optimiser_runs_every_solver_and_labels_optimality():
     assert milp.objective <= best + 1e-9  # the exact solver is never beaten by a feasible heuristic
 
 
-def test_shortlist_page_selects_k_compounds_and_renders_3d():
+def test_results_page_without_a_run_points_to_discovery_and_invents_nothing():
     at = _page("shortlist").run()
     assert not at.exception, [e.value for e in at.exception]
-    next(b for b in at.button if b.label == "Find the shortlist").click().run()
-    assert not at.exception, [e.value for e in at.exception]
-    out = at.session_state["shortlist"]
-    assert len(out["idx"]) == 6
-    assert out["proved"]
+    assert "discovery" not in at.session_state
 
 
 def test_pages_report_missing_artefacts_instead_of_inventing_output(tmp_path, monkeypatch):

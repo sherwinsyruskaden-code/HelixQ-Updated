@@ -26,7 +26,7 @@ target-version = "py311"
 src = ["src", "tests", "scripts"]
 
 [tool.ruff.lint]
-per-file-ignores = { "tests/**" = ["E501"], "scripts/**" = ["E501"], "app/views/**" = ["E501"], "src/affinitylens/ui/viewer.py" = ["E501"] }
+per-file-ignores = { "tests/**" = ["E501", "PT018"], "scripts/**" = ["E501"], "app/views/**" = ["E501"], "src/affinitylens/ui/*.py" = ["E501"], "src/affinitylens/discovery/*.py" = ["E501", "N803", "N806"] }
 select = [
     "E", "W",   # pycodestyle
     "F",        # pyflakes
