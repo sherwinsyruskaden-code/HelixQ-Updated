@@ -5,13 +5,16 @@ import streamlit as st
 import streamlit.components.v1 as components
 
 from affinitylens.discovery import evidence, pipeline, structures, targets
-from affinitylens.ui import chem, discovery_ui, proteinviewer, theme, viewer
+from affinitylens.ui import chem, discovery_ui, helix_skin, proteinviewer, theme, viewer
 
 theme.apply()
-theme.header(
-    "AffinityLens",
-    "Choose a disease. AffinityLens looks for compounds that could act on its target protein "
-    "and suggests the most promising ones.",
+helix_skin.apply()
+helix_skin.hero(
+    "AI-guided search for",
+    "new drug candidates",
+    "Choose a disease. AffinityLens finds its target protein, proposes compounds, filters out "
+    "unsuitable ones and suggests the most promising few.",
+    "Drug candidate discovery",
 )
 
 

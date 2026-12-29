@@ -1,9 +1,9 @@
 [theme]
-base = "light"
-primaryColor = "#0B6A6A"
-backgroundColor = "#F3F5F7"
-secondaryBackgroundColor = "#FFFFFF"
-textColor = "#14202B"
+base = "dark"
+primaryColor = "#a855f7"
+backgroundColor = "#030712"
+secondaryBackgroundColor = "#0b132b"
+textColor = "#e2e8f0"
 font = "sans serif"
 
 [theme.sidebar]
