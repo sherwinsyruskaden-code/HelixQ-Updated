@@ -478,3 +478,5 @@ textarea.seq--big:focus{outline:none;box-shadow:8px 8px 0 var(--red);transform:t
 
 .checks{margin:10px 0 0;padding:0;list-style:none;font:400 13px/1.5 var(--f-ui);color:var(--mute)}
 .checks li{padding:3px 0;border-top:1px solid var(--hair)}
+
+.sl .hint{display:block;grid-column:1/-1;font:400 12.5px/1.45 var(--f-ui);color:var(--mute);margin-top:4px}

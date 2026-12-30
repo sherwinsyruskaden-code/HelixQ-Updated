@@ -1,0 +1,312 @@
+{
+ "members": 3,
+ "alpha": 0.1,
+ "ad_threshold": 0.35,
+ "targets": {
+  "covid19_mpro": {
+   "intervals": {
+    "seedA": {
+     "coverage": 0.9205542725173211,
+     "coverage_min_fold": 0.9053117782909931,
+     "width": 2.306404988126777,
+     "coverage_in_domain": 0.9347503707365299,
+     "coverage_out_of_domain": 0.7183098591549296,
+     "share_out_of_domain": 0.06558891454965358
+    },
+    "seedB": {
+     "coverage": 0.8937644341801386,
+     "coverage_min_fold": 0.8660508083140878,
+     "width": 2.970689392089844,
+     "coverage_in_domain": 0.9001482946119624,
+     "coverage_out_of_domain": 0.8028169014084507,
+     "share_out_of_domain": 0.06558891454965358
+    },
+    "seedC": {
+     "coverage": 0.9200923787528869,
+     "coverage_min_fold": 0.9099307159353349,
+     "width": 2.2533415012105764,
+     "coverage_in_domain": 0.921403855659911,
+     "coverage_out_of_domain": 0.9014084507042254,
+     "share_out_of_domain": 0.06558891454965358
+    },
+    "bootA": {
+     "coverage": 0.9163972286374135,
+     "coverage_min_fold": 0.9030023094688222,
+     "width": 2.336291334898423,
+     "coverage_in_domain": 0.9303015323776569,
+     "coverage_out_of_domain": 0.7183098591549296,
+     "share_out_of_domain": 0.06558891454965358
+    },
+    "bootB": {
+     "coverage": 0.8872979214780602,
+     "coverage_min_fold": 0.8568129330254042,
+     "width": 3.087964487075806,
+     "coverage_in_domain": 0.8942165101334651,
+     "coverage_out_of_domain": 0.7887323943661971,
+     "share_out_of_domain": 0.06558891454965358
+    },
+    "bootC": {
+     "coverage": 0.9159353348729792,
+     "coverage_min_fold": 0.9053117782909931,
+     "width": 2.2958345743469004,
+     "coverage_in_domain": 0.9174493326742462,
+     "coverage_out_of_domain": 0.8943661971830986,
+     "share_out_of_domain": 0.06558891454965358
+    }
+   },
+   "ensembles": {
+    "seed": {
+     "rmse": 0.6843435877912428,
+     "spread_vs_error_spearman": 0.16262038193463543
+    },
+    "boot": {
+     "rmse": 0.7032590330444345,
+     "spread_vs_error_spearman": 0.21771223318329397
+    }
+   }
+  },
+  "hiv_protease": {
+   "intervals": {
+    "seedA": {
+     "coverage": 0.9058823529411765,
+     "coverage_min_fold": 0.8845315904139434,
+     "width": 3.283619559400222,
+     "coverage_in_domain": 0.9092503288031565,
+     "coverage_out_of_domain": 0.35714285714285715,
+     "share_out_of_domain": 0.006100217864923747
+    },
+    "seedB": {
+     "coverage": 0.9050108932461874,
+     "coverage_min_fold": 0.8910675381263616,
+     "width": 4.224237680435181,
+     "coverage_in_domain": 0.9053046909250329,
+     "coverage_out_of_domain": 0.8571428571428571,
+     "share_out_of_domain": 0.006100217864923747
+    },
+    "seedC": {
+     "coverage": 0.901525054466231,
+     "coverage_min_fold": 0.8845315904139434,
+     "width": 3.2430149242208555,
+     "coverage_in_domain": 0.9048662867163525,
+     "coverage_out_of_domain": 0.35714285714285715,
+     "share_out_of_domain": 0.006100217864923747
+    },
+    "bootA": {
+     "coverage": 0.9145969498910675,
+     "coverage_min_fold": 0.8932461873638344,
+     "width": 3.41454980655745,
+     "coverage_in_domain": 0.9180184129767646,
+     "coverage_out_of_domain": 0.35714285714285715,
+     "share_out_of_domain": 0.006100217864923747
+    },
+    "bootB": {
+     "coverage": 0.9076252723311546,
+     "coverage_min_fold": 0.8823529411764706,
+     "width": 4.238637208938599,
+     "coverage_in_domain": 0.9088119245944761,
+     "coverage_out_of_domain": 0.7142857142857143,
+     "share_out_of_domain": 0.006100217864923747
+    },
+    "bootC": {
+     "coverage": 0.9124183006535949,
+     "coverage_min_fold": 0.8932461873638344,
+     "width": 3.3584964127646946,
+     "coverage_in_domain": 0.9158263919333626,
+     "coverage_out_of_domain": 0.35714285714285715,
+     "share_out_of_domain": 0.006100217864923747
+    }
+   },
+   "ensembles": {
+    "seed": {
+     "rmse": 0.9478766946391112,
+     "spread_vs_error_spearman": 0.16075081675570815
+    },
+    "boot": {
+     "rmse": 0.9631061091403833,
+     "spread_vs_error_spearman": 0.2330125335744962
+    }
+   }
+  },
+  "alzheimers_ache": {
+   "intervals": {
+    "seedA": {
+     "coverage": 0.902542372881356,
+     "coverage_min_fold": 0.883495145631068,
+     "width": 2.891102566867959,
+     "coverage_in_domain": 0.9073060222767604,
+     "coverage_out_of_domain": 0.8337874659400545,
+     "share_out_of_domain": 0.064795197740113
+    },
+    "seedB": {
+     "coverage": 0.8891242937853109,
+     "coverage_min_fold": 0.8623124448367167,
+     "width": 3.9037805012306253,
+     "coverage_in_domain": 0.8903152727959223,
+     "coverage_out_of_domain": 0.8719346049046321,
+     "share_out_of_domain": 0.064795197740113
+    },
+    "seedC": {
+     "coverage": 0.9013064971751413,
+     "coverage_min_fold": 0.881729920564872,
+     "width": 2.8529377299739833,
+     "coverage_in_domain": 0.9018312252218237,
+     "coverage_out_of_domain": 0.8937329700272479,
+     "share_out_of_domain": 0.064795197740113
+    },
+    "bootA": {
+     "coverage": 0.9066031073446328,
+     "coverage_min_fold": 0.8896734333627537,
+     "width": 2.9646655586196786,
+     "coverage_in_domain": 0.911270530488956,
+     "coverage_out_of_domain": 0.8392370572207084,
+     "share_out_of_domain": 0.064795197740113
+    },
+    "bootB": {
+     "coverage": 0.8808262711864407,
+     "coverage_min_fold": 0.8596646072374228,
+     "width": 3.9051998074950474,
+     "coverage_in_domain": 0.8831414007929016,
+     "coverage_out_of_domain": 0.8474114441416893,
+     "share_out_of_domain": 0.064795197740113
+    },
+    "bootC": {
+     "coverage": 0.9043079096045198,
+     "coverage_min_fold": 0.8923212709620476,
+     "width": 2.931212727418605,
+     "coverage_in_domain": 0.9056069473286766,
+     "coverage_out_of_domain": 0.885558583106267,
+     "share_out_of_domain": 0.064795197740113
+    }
+   },
+   "ensembles": {
+    "seed": {
+     "rmse": 0.8950309603430862,
+     "spread_vs_error_spearman": 0.11744539535187784
+    },
+    "boot": {
+     "rmse": 0.9043655585110901,
+     "spread_vs_error_spearman": 0.13117014257285634
+    }
+   }
+  },
+  "cancer_egfr": {
+   "intervals": {
+    "seedA": {
+     "coverage": 0.908220502901354,
+     "coverage_min_fold": 0.8853965183752418,
+     "width": 2.911265048168153,
+     "coverage_in_domain": 0.9117852509729568,
+     "coverage_out_of_domain": 0.7962382445141066,
+     "share_out_of_domain": 0.030851063829787233
+    },
+    "seedB": {
+     "coverage": 0.8937137330754352,
+     "coverage_min_fold": 0.8607350096711799,
+     "width": 3.8210628509521487,
+     "coverage_in_domain": 0.8940225526394572,
+     "coverage_out_of_domain": 0.8840125391849529,
+     "share_out_of_domain": 0.030851063829787233
+    },
+    "seedC": {
+     "coverage": 0.908027079303675,
+     "coverage_min_fold": 0.8834622823984526,
+     "width": 2.8891289207063333,
+     "coverage_in_domain": 0.9086917473306058,
+     "coverage_out_of_domain": 0.8871473354231975,
+     "share_out_of_domain": 0.030851063829787233
+    },
+    "bootA": {
+     "coverage": 0.9125725338491296,
+     "coverage_min_fold": 0.8892649903288201,
+     "width": 2.9805021163222882,
+     "coverage_in_domain": 0.9149785450553837,
+     "coverage_out_of_domain": 0.8369905956112853,
+     "share_out_of_domain": 0.030851063829787233
+    },
+    "bootB": {
+     "coverage": 0.8833655705996132,
+     "coverage_min_fold": 0.8650870406189555,
+     "width": 3.693539571762085,
+     "coverage_in_domain": 0.8843428799521006,
+     "coverage_out_of_domain": 0.8526645768025078,
+     "share_out_of_domain": 0.030851063829787233
+    },
+    "bootC": {
+     "coverage": 0.9109284332688588,
+     "coverage_min_fold": 0.8863636363636364,
+     "width": 2.9593524685112396,
+     "coverage_in_domain": 0.9113860892126534,
+     "coverage_out_of_domain": 0.896551724137931,
+     "share_out_of_domain": 0.030851063829787233
+    }
+   },
+   "ensembles": {
+    "seed": {
+     "rmse": 0.8585751763221083,
+     "spread_vs_error_spearman": 0.14306111600176172
+    },
+    "boot": {
+     "rmse": 0.8695490460886953,
+     "spread_vs_error_spearman": 0.16833221164073145
+    }
+   }
+  }
+ },
+ "pooled": {
+  "seedA": {
+   "coverage": 0.9092998753103019,
+   "coverage_min_fold": 0.8896837581778115,
+   "width": 2.8480980406407777,
+   "coverage_in_domain": 0.915772993197351,
+   "coverage_out_of_domain": 0.676369606687987,
+   "share_out_of_domain": 0.04183384849611939
+  },
+  "seedB": {
+   "coverage": 0.8954033385717681,
+   "coverage_min_fold": 0.8700414502370865,
+   "width": 3.72994260617695,
+   "coverage_in_domain": 0.8974477027430938,
+   "coverage_out_of_domain": 0.8539767256602232,
+   "share_out_of_domain": 0.04183384849611939
+  },
+  "seedC": {
+   "coverage": 0.9077377524244835,
+   "coverage_min_fold": 0.8899136273281507,
+   "width": 2.8096057690279372,
+   "coverage_in_domain": 0.9091982787321733,
+   "coverage_out_of_domain": 0.759857903324382,
+   "share_out_of_domain": 0.04183384849611939
+  },
+  "bootA": {
+   "coverage": 0.9125424549305609,
+   "coverage_min_fold": 0.8937967301310576,
+   "width": 2.9240022040994598,
+   "coverage_in_domain": 0.9186422552246902,
+   "coverage_out_of_domain": 0.6879200922824451,
+   "share_out_of_domain": 0.04183384849611939
+  },
+  "bootB": {
+   "coverage": 0.8897787588988172,
+   "coverage_min_fold": 0.8659793805145632,
+   "width": 3.731335268817884,
+   "coverage_in_domain": 0.8926281788682359,
+   "coverage_out_of_domain": 0.8007735323990272,
+   "share_out_of_domain": 0.04183384849611939
+  },
+  "bootC": {
+   "coverage": 0.9108974945999881,
+   "coverage_min_fold": 0.8943107182451279,
+   "width": 2.88622404576036,
+   "coverage_in_domain": 0.9125671902872348,
+   "coverage_out_of_domain": 0.7584048403925384,
+   "share_out_of_domain": 0.04183384849611939
+  }
+ },
+ "adopt": {
+  "seedB": false,
+  "seedC": true,
+  "bootA": false,
+  "bootB": false,
+  "bootC": false
+ }
+}

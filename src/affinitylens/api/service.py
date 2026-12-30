@@ -15,6 +15,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from affinitylens.api import jobstore
 from affinitylens.discovery import (
     chemcheck,
     evidence,
@@ -35,7 +36,7 @@ METRIC_KEYS = (
     "n_compounds", "spearman", "spearman_ci", "rmse", "rmse_ci", "rmse_train_mean_baseline",
     "rmse_nearest_neighbour_baseline", "beats_nearest_neighbour", "status",
 )  # fmt: skip
-ENTRY_VERSION = 3  # bump when the shape of entry() changes so stale caches are ignored
+ENTRY_VERSION = 4  # bump when the shape of entry() changes so stale caches are ignored
 _lock = threading.Lock()
 _conf_cache: dict[str, dict | None] = {}
 _ident: dict[str, targets.Target] = {}
@@ -103,6 +104,7 @@ def candidate(row: pd.Series) -> dict[str, Any]:
         "novelty_checked": _listy(row.get("novelty_checked")),
         "novelty_not_checked": _listy(row.get("novelty_not_checked")),
         "in_domain": bool(row.get("in_domain", True)),
+        "novelty_matches": _listy(row.get("novelty_matches")),
         "n_warnings": int(row.get("n_warnings") or 0), "warnings": _listy(row.get("warnings")),
         "id": row.candidate_id, "rank": int(row["rank"]), "smiles": row.smiles,
         "pred": _num(row, "pred"), "low": _num(row, "low"), "high": _num(row, "high"),
@@ -249,16 +251,21 @@ def predict(target_key: str, smiles: str) -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------- background discovery jobs
+class Cancelled(Exception):  # noqa: N818
+    """Raised inside a job's thread at its next progress report after a cancel request."""
+
+
 @dataclass
 class Job:
     id: str
     target: targets.Target
-    state: str = "queued"  # queued | running | done | stopped | error
+    state: str = "queued"  # queued | running | done | stopped | error | cancelled | interrupted
     events: list[dict[str, Any]] = field(default_factory=list)
     run: str | None = None
     message: str = ""
     started: float = field(default_factory=time.time)
     finished: float | None = None
+    cancel_requested: bool = False
 
     def public(self) -> dict[str, Any]:
         end = self.finished or time.time()
@@ -266,10 +273,49 @@ class Job:
             "id": self.id, "state": self.state, "target": self.target.key, "name": self.target.name,
             "events": self.events, "run": self.run, "message": self.message,
             "elapsed": round(end - self.started, 1), "stages": pipeline.STAGES,
+            "started": self.started, "finished": self.finished,
+            "cancel_requested": self.cancel_requested,
         }  # fmt: skip
+
+    def save(self) -> None:
+        jobstore.save(self.public())
 
 
 JOBS: dict[str, Job] = {}
+
+
+def job_public(job_id: str) -> dict[str, Any] | None:
+    """A job's state: live if this process runs it, otherwise the stored record."""
+    j = JOBS.get(job_id)
+    if j is not None:
+        return j.public()
+    doc = jobstore.load(job_id)
+    if doc is not None:
+        doc["elapsed"] = round((doc.get("finished") or time.time()) - doc["started"], 1)
+        doc["stages"] = pipeline.STAGES
+    return doc
+
+
+def recent_jobs(n: int = 5) -> list[dict[str, Any]]:
+    out = []
+    for d in jobstore.recent(n):
+        live = JOBS.get(d["id"])
+        out.append(live.public() if live else d)
+    return out
+
+
+def recover() -> int:
+    """Call once at server start: jobs left running by a previous process are not running."""
+    return jobstore.interrupt_unfinished()
+
+
+def cancel_job(job_id: str) -> dict[str, Any] | None:
+    j = JOBS.get(job_id)
+    if j is None or j.state not in ("queued", "running"):
+        return None
+    j.cancel_requested = True
+    j.save()
+    return j.public()
 
 
 def start_job(target: targets.Target, cfg: pipeline.DiscoveryConfig) -> Job:
@@ -277,15 +323,20 @@ def start_job(target: targets.Target, cfg: pipeline.DiscoveryConfig) -> Job:
         raise RuntimeError("A search is already running. Wait for it to finish.")
     job = Job(uuid.uuid4().hex[:10], target)
     JOBS[job.id] = job
+    job.save()
 
     def say(i: int, name: str, detail: str) -> None:
         job.events.append(
             {"i": i, "name": name, "detail": detail, "t": round(time.time() - job.started, 1)}
         )
+        job.save()
+        if job.cancel_requested:
+            raise Cancelled
 
     def work() -> None:
         with _lock:
             job.state = "running"
+            job.save()
             try:
                 if not evidence.available(target):
                     say(
@@ -302,10 +353,13 @@ def start_job(target: targets.Target, cfg: pipeline.DiscoveryConfig) -> Job:
                 job.message = (
                     res.message if res.stopped_at is None else f"{res.stopped_at}: {res.message}"
                 )
+            except Cancelled:
+                job.state, job.message = "cancelled", "Cancelled. Nothing was saved."
             except Exception as exc:  # reported to the user, not hidden
                 job.state, job.message = "error", f"{type(exc).__name__}: {exc}"
             finally:
                 job.finished = time.time()
+                job.save()
 
     threading.Thread(target=work, daemon=True).start()
     return job
@@ -324,25 +378,49 @@ def csv_path(run: Path) -> Path:
     return run / "shortlist.csv"
 
 
-def to_frame(cands: list[dict[str, Any]]) -> pd.DataFrame:
-    cols = [
-        "rank",
-        "id",
-        "smiles",
-        "pred",
-        "low",
-        "high",
-        "spread",
-        "novelty",
-        "feasibility",
-        "sa",
-        "qed",
-        "mw",
-        "logp",
-        "method",
-    ]
-    df = pd.DataFrame([{c: x.get(c) for c in cols} for x in cands], columns=cols)
+EXPORT_COLUMNS = [
+    "rank", "id", "smiles", "pred", "low", "high", "spread", "in_domain",
+    "nearest_training_similarity", "score", "novelty", "novelty_matches", "novelty_checked",
+    "novelty_not_searched", "feasibility", "warnings", "sa", "qed", "mw", "logp", "tpsa", "method",
+    "nearest_shortlisted_similarity", "why",
+]  # fmt: skip
+EXPORT_NOTE = (
+    "Predicted values are model estimates from chemical structure only, with a 90 % interval that "
+    "has the same width for every compound of a target. Novelty means not found in the databases "
+    "listed, not new to science. Feasibility and the synthetic accessibility score are not a "
+    "synthesis route. Conformers are computed shapes, not binding poses."
+)
+
+
+def to_frame(cands: list[dict[str, Any]], unit: str = "", key: str = "") -> pd.DataFrame:
+    """One row per candidate with predictions, uncertainty, novelty, feasibility and selection."""
+    rows = []
+    for x in cands:
+        r = {c: x.get(c) for c in EXPORT_COLUMNS}
+        r["novelty_matches"] = "; ".join(x.get("novelty_matches") or [])
+        r["novelty_checked"] = "; ".join(x.get("novelty_checked") or [])
+        r["novelty_not_searched"] = "; ".join(x.get("novelty_not_checked") or [])
+        r["warnings"] = "; ".join(x.get("warnings") or [])
+        r["in_domain"] = x.get("in_domain")
+        rows.append({"target": key, "unit": unit} | r)
+    df = pd.DataFrame(rows, columns=["target", "unit", *EXPORT_COLUMNS])
     return df.replace({np.nan: None})
+
+
+def export_document(e: dict[str, Any]) -> dict[str, Any]:
+    """Everything needed to interpret a shortlist, without images or 3D coordinates."""
+    sel = e.get("selection") or {}
+    nov = next((s for s in e["stages"] if s["stage"].startswith("Check novelty")), {})
+    return {
+        "source": "AffinityLens run", "run": e["run"], "created": e.get("created"),
+        "target": {k: e.get(k) for k in ("key", "name", "accession", "chembl", "organism")},
+        "unit": e["unit"], "note": EXPORT_NOTE, "support": e.get("support"), "model": e["model"],
+        "novelty_summary": {k: nov.get(k) for k in ("counts", "checked", "not_checked", "eligible", "lookup_failures")},
+        "selection": {k: sel.get(k) for k in ("config", "solver", "proved_optimal", "pool", "k", "floor", "comparison")},
+        "candidates": [
+            {k: v for k, v in c.items() if k not in ("svg", "conformer")} for c in e["candidates"]
+        ],
+    }  # fmt: skip
 
 
 def _md_tables(path) -> list[dict]:

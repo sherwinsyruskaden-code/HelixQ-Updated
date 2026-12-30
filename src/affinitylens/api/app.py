@@ -6,6 +6,7 @@ Run: uvicorn affinitylens.api.app:app --port 8800
 from __future__ import annotations
 
 import io
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import JSONResponse, Response
@@ -16,7 +17,16 @@ from affinitylens.api import service
 from affinitylens.discovery import pipeline, rank
 from affinitylens.discovery.sources import ROOT
 
-app = FastAPI(title="AffinityLens", docs_url="/api/docs", openapi_url="/api/openapi.json")
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    service.recover()  # a search left running by a previous process is not running any more
+    yield
+
+
+app = FastAPI(
+    title="AffinityLens", docs_url="/api/docs", openapi_url="/api/openapi.json", lifespan=_lifespan
+)
 
 
 class IdentifyIn(BaseModel):
@@ -105,12 +115,25 @@ def start(body: RunIn) -> dict:
         raise HTTPException(409, str(exc)) from exc
 
 
+@app.get("/api/jobs")
+def recent_jobs() -> list[dict]:
+    return service.recent_jobs()
+
+
 @app.get("/api/jobs/{job_id}")
 def job(job_id: str) -> dict:
-    j = service.JOBS.get(job_id)
+    j = service.job_public(job_id)
     if j is None:
         raise HTTPException(404, "No such job")
-    return j.public()
+    return j
+
+
+@app.post("/api/jobs/{job_id}/cancel")
+def cancel(job_id: str) -> dict:
+    j = service.cancel_job(job_id)
+    if j is None:
+        raise HTTPException(409, "That search is not running.")
+    return j
 
 
 @app.post("/api/runs/{name}/rerank")
@@ -127,21 +150,17 @@ def predict(body: PredictIn) -> dict:
 def export_csv(name: str) -> Response:
     e = service.entry(_run(name))
     buf = io.StringIO()
-    service.to_frame(e["candidates"]).to_csv(buf, index=False)
+    service.to_frame(e["candidates"], e["unit"], e["key"]).to_csv(buf, index=False)
     return Response(buf.getvalue(), media_type="text/csv",
                     headers={"Content-Disposition": f'attachment; filename="{name}-shortlist.csv"'})  # fmt: skip
 
 
 @app.get("/api/runs/{name}/export.json")
 def export_json(name: str) -> Response:
-    e = service.entry(_run(name))
-    slim = {k: v for k, v in e.items() if k not in ("structure", "profile")}
-    slim["candidates"] = [
-        {k: v for k, v in c.items() if k not in ("svg", "conformer")} for c in e["candidates"]
-    ]
     import json
 
-    return Response(json.dumps(slim, indent=1, default=str), media_type="application/json",
+    doc = service.export_document(service.entry(_run(name)))
+    return Response(json.dumps(doc, indent=1, default=str), media_type="application/json",
                     headers={"Content-Disposition": f'attachment; filename="{name}.json"'})  # fmt: skip
 
 

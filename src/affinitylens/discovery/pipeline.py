@@ -36,6 +36,7 @@ STAGES = [
 class DiscoveryConfig:
     seed: int = 0
     n_brics: int = 1500
+    analogue_parents: int = 120
     novelty_pool: int = 60  # first batch size and step
     novelty_target: int = 80  # stop once this many potentially novel candidates are confirmed
     novelty_max: int = 240  # never send more than this many compounds to the databases
@@ -186,7 +187,9 @@ def run(
     # 3. generate
     t0 = time.perf_counter()
     say(3, STAGES[3], "running")
-    raw = generate.generate(data, seed=cfg.seed, n_brics=cfg.n_brics)
+    raw = generate.generate(
+        data, seed=cfg.seed, n_brics=cfg.n_brics, analogue_parents=cfg.analogue_parents
+    )
     known_keys = set(data.inchikey)
     uniq, gcounts = generate.dedupe_against(raw, known_keys)
     stage(
@@ -232,7 +235,10 @@ def run(
     # rest stay "not_checked": they are never treated as novel.
     t0 = time.perf_counter()
     say(6, STAGES[6], "running")
-    refs = [novelty.benchmark_reference()]
+    refs = [
+        novelty.benchmark_reference(),
+        novelty.Reference("measured compounds for this target (ChEMBL)", known_keys),
+    ]
     cand = ok[ok.pred >= floor].sort_values("score", ascending=False)
     order = _diverse_head(cand, cfg.novelty_max)
     health = novelty.Health()

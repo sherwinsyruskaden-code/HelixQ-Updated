@@ -54,3 +54,30 @@ def test_benchmarks_tables():
     assert set(b) == {"discovery", "research"}
     for t in b["research"]["test_results"] + b["research"]["qubo"]:
         assert t["header"] and all(len(row) == len(t["header"]) for row in t["rows"])
+
+
+@pytest.mark.skipif(not HAS_RUNS, reason="no saved discovery run")
+def test_exports_carry_predictions_uncertainty_novelty_feasibility_and_selection() -> None:
+    import csv
+    import io
+
+    run = service.all_entries()[0]["run"]
+    r = client.get(f"/api/runs/{run}/export.csv")
+    assert r.status_code == 200 and "attachment" in r.headers["content-disposition"]
+    rows = list(csv.DictReader(io.StringIO(r.text)))
+    assert rows and {"unit", "pred", "low", "high", "spread", "in_domain", "novelty", "novelty_matches",
+                     "feasibility", "warnings", "score", "nearest_shortlisted_similarity"} <= set(rows[0])  # fmt: skip
+    assert all(x["pred"] and x["low"] and x["high"] and x["unit"] for x in rows)
+    d = client.get(f"/api/runs/{run}/export.json").json()
+    assert {"support", "model", "selection", "novelty_summary", "note", "candidates"} <= set(d)
+    assert d["selection"]["comparison"] and d["selection"]["config"]
+    c = d["candidates"][0]
+    assert "svg" not in c and "conformer" not in c and "novelty_evidence" in c
+
+
+def test_cancel_unknown_job_is_409_and_job_list_is_a_list(tmp_path, monkeypatch) -> None:
+    from affinitylens.api import jobstore
+
+    monkeypatch.setattr(jobstore, "DB", tmp_path / "jobs.sqlite")
+    assert client.post("/api/jobs/nope/cancel").status_code == 409
+    assert client.get("/api/jobs").json() == []

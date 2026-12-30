@@ -17,18 +17,19 @@ export async function reloadData() {
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
 /** Start a job and render its progress into `host`. Resolves with the finished job. */
-export async function runLive(host, body, { onState } = {}) {
-  host.innerHTML = `<p class="ink">Starting…</p>`;
-  let job = await api("/api/jobs", body);
+export async function runLive(host, body, { onState, attach } = {}) {
+  host.innerHTML = `<p class="ink">${attach ? "Reconnecting…" : "Starting…"}</p>`;
+  let job = attach || (await api("/api/jobs", body));
   let stopped = false;
   const draw = (j) => {
     const by = {};
     j.events.forEach((e) => { by[e.i] = e; });
     const lastI = j.events.length ? j.events[j.events.length - 1].i : -1;
-    host.innerHTML = `<div class="live__top"><span class="live__state ${j.state}">${{ queued: "Queued", running: "Running", done: "Finished", stopped: "Stopped", error: "Error" }[j.state]}</span><span class="num">${clock(j.elapsed)}</span></div>` +
+    host.innerHTML = `<div class="live__top"><span class="live__state ${j.state}">${{ queued: "Queued", running: j.cancel_requested ? "Cancelling at the next step" : "Running", done: "Finished", stopped: "Stopped", error: "Error", cancelled: "Cancelled", interrupted: "Interrupted" }[j.state]}</span><span class="num">${clock(j.elapsed)}</span></div>` +
       j.stages.map((name, i) => {
         const e = by[i];
-        const st = !e ? "pending" : i < lastI || j.state === "done" || (e.detail !== "running" && !e.detail.startsWith("Downloading")) ? "done" : "writing";
+        const live = j.state === "queued" || j.state === "running";
+        const st = !e ? "pending" : i < lastI || j.state === "done" ? "done" : live ? "writing" : e.detail !== "running" && !e.detail.startsWith("Downloading") ? "done" : "pending";
         const detail = e && e.detail !== "running" ? esc(e.detail) : e ? "Working…" : "";
         return `<div class="step ${st}"><h3><i>${i + 1}</i>${esc(name)}</h3>${detail ? `<div class="body"><p class="ink">${detail}</p></div>` : ""}</div>`;
       }).join("") + (j.message ? `<p class="msg ${j.state === "done" ? "ok" : "bad"}" style="margin:14px 0 0 clamp(26px,4vw,44px)">${esc(j.message)}</p>` : "");

@@ -68,7 +68,7 @@ export function discover(key) {
     <fieldset style="border:0;padding:0;margin:0"><legend class="sr" style="position:absolute;left:-999px">Demonstration targets</legend>
     <ul class="choice" id="choice">${D.targets.map((t, i) => `<li><label><input type="radio" name="tg" value="${t.key}" ${t.key === key ? "checked" : ""}><span class="l">${"ABCDEFGH"[i]}.</span><div><b>${esc(t.name.replace(/\s*\(.*$/, ""))}</b><small>${esc(t.disease)} &middot; UniProt ${t.accession} &middot; ${esc(t.organism.replace(/\s*\(.*$/, "").replace(/ group.*/, ""))}</small></div><span class="c num">${nf(t.model.n_compounds)} cpds</span></label></li>`).join("")}</ul></fieldset>
     <div id="facts" hidden></div>
-    <div class="replay-ctl"><button class="btn" id="go" type="button">Start the search ${arrow}</button><button class="btn btn--ghost btn--sm" id="replay" type="button">Replay the last saved run</button><button class="btn btn--ghost btn--sm" id="skip" type="button" hidden>Write all steps now</button></div>
+    <div class="replay-ctl"><button class="btn" id="go" type="button">Start the search ${arrow}</button><button class="btn btn--ghost btn--sm" id="replay" type="button">Replay the last saved run</button><button class="btn btn--ghost btn--sm" id="skip" type="button" hidden>Write all steps now</button><button class="btn btn--ghost btn--sm" id="cancel" type="button" hidden>Cancel the search</button></div>
     <p class="note" id="gonote" style="margin-top:10px"></p>
   </section>
 
@@ -188,22 +188,27 @@ export function discover(key) {
       } catch (e) { identOut.innerHTML = `<p class="msg bad">${esc(e.message)}</p>`; }
       ident.disabled = false;
     });
-    go.addEventListener("click", async () => {
+    const cancelBtn = $("#cancel", root);
+    const onJob = (j) => { cancelBtn.hidden = !(j.state === "running" || j.state === "queued") || j.cancel_requested; cancelBtn.dataset.id = j.id; };
+    cancelBtn.addEventListener("click", async () => { cancelBtn.disabled = true; try { await api(`/api/jobs/${cancelBtn.dataset.id}/cancel`, {}); } catch (e) { /* already finished */ } cancelBtn.disabled = false; });
+    const start = async (attach) => {
       stop();
       const body = custom && identTarget ? { ident_id: identTarget.id } : { target_key: cur };
-      const name = custom && identTarget ? identTarget.name : T(cur).name;
+      const name = attach ? attach.name : custom && identTarget ? identTarget.name : T(cur).name;
       go.disabled = rp.disabled = true; skip.hidden = true; $("#done", root).hidden = true; $("#tally", root).innerHTML = "";
       $("#nbTitle", root).textContent = `Protocol · ${name.replace(/\s*\(.*$/, "")}`; $("#nbRun", root).textContent = "live run";
       $("#steps", root).scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" });
       try {
-        const job = await runLive($("#steps", root), body);
+        const job = await runLive($("#steps", root), body, { onState: onJob, attach });
         if (job.state === "done" && $("#done", root)) {
           const d = $("#done", root); d.hidden = false;
           d.innerHTML = `<p class="stamp">Run complete</p><p style="margin:16px 0 0 clamp(26px,4vw,44px)"><a class="btn" href="#/results/${job.target}">Open the results ${arrow}</a></p>`;
         }
       } catch (e) { $("#steps", root).innerHTML = `<p class="msg bad" style="margin-left:clamp(26px,4vw,44px)">${esc(e.message)}</p>`; }
-      go.disabled = false; rp.disabled = false;
-    });
+      go.disabled = false; rp.disabled = false; cancelBtn.hidden = true;
+    };
+    go.addEventListener("click", () => start());
+    api("/api/jobs").then((js) => { const j = js.find((x) => x.state === "running" || x.state === "queued"); if (j && root.isConnected) start(j); }).catch(() => {});
     setTargetKey(key);
     return () => stop();
   }

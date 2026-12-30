@@ -3,16 +3,22 @@ import { state, saveSel, setTarget, $, $$, arrow, download } from "./core.js";
 import { api } from "./live.js";
 import { fitMols } from "./core.js";
 
-const csvCell = (v) => { const s = String(v ?? ""); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-export function exportData(t, kind, list = t.candidates) {
-  const cols = ["rank", "id", "smiles", "pred", "low", "high", "spread", "novelty", "feasibility", "sa", "qed", "mw", "logp", "tpsa", "method", "nearest_training_similarity", "nearest_shortlisted_similarity", "why"];
-  const base = `affinitylens_${t.key}`;
+const csvCell = (v) => { const s = Array.isArray(v) ? v.join("; ") : String(v ?? ""); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+export function exportData(t, kind, list = null) {
+  if (!list) {  // the saved shortlist: the server writes it, with every field
+    const a = document.createElement("a");
+    a.href = `/api/runs/${t.run}/export.${kind}`; a.download = ""; document.body.appendChild(a); a.click(); a.remove();
+    return;
+  }
+  // a selection made with the optimiser exists only in the browser, so it is written here
+  const cols = ["rank", "id", "smiles", "pred", "low", "high", "spread", "in_domain", "nearest_training_similarity", "score", "novelty", "novelty_matches", "feasibility", "warnings", "sa", "qed", "mw", "logp", "tpsa", "method", "nearest_shortlisted_similarity", "why"];
+  const base = `affinitylens_${t.key}_custom`;
   if (kind === "csv") {
     const head = ["target", "unit", ...cols].join(",");
     const rows = list.map((c) => [t.key, t.unit, ...cols.map((k) => c[k])].map(csvCell).join(","));
     download(base + ".csv", [head, ...rows].join("\n"), "text/csv");
   } else {
-    const obj = { source: "AffinityLens run", run: t.run, target: { key: t.key, name: t.name, accession: t.accession, chembl: t.chembl }, unit: t.unit, note: "Predicted potency is a model estimate with a 90% interval; conformers are computed shapes, not binding poses.", model: t.model, candidates: list.map(({ svg, ...c }) => c) };
+    const obj = { source: "AffinityLens optimiser re-run", run: t.run, target: { key: t.key, name: t.name, accession: t.accession, chembl: t.chembl }, unit: t.unit, note: "Predicted values are model estimates with a 90% interval; conformers are computed shapes, not binding poses.", support: t.support, model: t.model, candidates: list.map(({ svg, conformer, ...c }) => c) };
     download(base + ".json", JSON.stringify(obj, null, 2), "application/json");
   }
 }
@@ -60,10 +66,10 @@ export function results(t) {
 <section class="sec" data-toc="Shortlist optimiser" id="optimiser" style="padding-top:clamp(40px,6vw,80px)">
   <div class="runhead"><span><b>&sect;&thinsp;4</b>&nbsp; Shortlist optimiser</span><span>QUBO</span></div>
   <h2 class="h2 split">How varied should <em>the list be?</em></h2>
-  <p class="stand">The final list is chosen by an optimiser that trades predicted potency against structural similarity (a QUBO, solved exactly). Change the weights and run it again on the same ${t.selection.pool || ""} candidates.</p>
+  <p class="stand">Prediction, ranking and selection are separate steps. The model predicts, a score ranks, and then an optimiser (a QUBO, solved exactly) picks a set that avoids near-duplicates. Its benefit is a more varied list; it does not raise predicted potency. Change the weights and run it again on the same ${t.selection.pool || ""} candidates.</p>
   <div class="opt g">
     <div style="grid-column:1/6" id="optCtl">
-      ${[["k", "Shortlist size", 3, 20, 1], ["kappa", "Weight on model uncertainty", 0, 3, 0.1], ["lam", "Similarity penalty", 0, 4, 0.1], ["tau", "Similarity threshold", 0.1, 0.8, 0.05]].map(([id, lab, lo, hi, st]) => `<label class="sl"><span>${lab}</span><output id="o_${id}" class="num"></output><input type="range" id="s_${id}" min="${lo}" max="${hi}" step="${st}"></label>`).join("")}
+      ${[["k", "Shortlist size", 3, 20, 1, "How many compounds are chosen."], ["kappa", "Uncertainty weight", 0, 3, 0.1, "Before the optimiser runs, each score is the predicted value minus this number times the disagreement between the five models. Higher values favour compounds the models agree on. It does not affect the similarity penalty."], ["lam", "Similarity penalty", 0, 4, 0.1, "How strongly two similar compounds are penalised for being chosen together. Zero gives the plain top scores."], ["tau", "Similarity threshold", 0.1, 0.8, 0.05, "Pairs less similar than this are not penalised."]].map(([id, lab, lo, hi, st, hint]) => `<label class="sl"><span>${lab}</span><output id="o_${id}" class="num"></output><input type="range" id="s_${id}" min="${lo}" max="${hi}" step="${st}"><small class="hint">${hint}</small></label>`).join("")}
       <div class="exportbar" style="margin-top:14px"><button class="btn" id="optGo" type="button">Run the optimiser ${arrow}</button><button class="btn btn--ghost btn--sm" id="optReset" type="button">Reset to the saved weights</button></div>
       <p class="msg" id="optMsg" role="status"></p>
     </div>
