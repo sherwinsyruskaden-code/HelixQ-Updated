@@ -244,3 +244,50 @@ def test_stereo_variants_are_deduplicated():
     )
     out, counts = generate.dedupe_against(df, set())
     assert len(out) == 1 and counts["duplicate"] == 2
+
+
+# ---- accounts, protein profile and identification (offline) ---------------------------------------
+
+
+def test_accounts_hash_passwords_and_reject_bad_input(tmp_path):
+    from affinitylens.ui import auth
+
+    db = tmp_path / "u.db"
+    assert auth.sign_up("a@b.co", "Ann", "longenough", db) == "Ann"
+    assert auth.sign_in("A@b.co", "longenough", db) == "Ann"
+    assert auth.sign_in("a@b.co", "wrong-password", db) is None
+    assert auth.sign_in("nobody@b.co", "longenough", db) is None
+    with pytest.raises(ValueError, match="already exists"):
+        auth.sign_up("a@b.co", "Ann", "longenough", db)
+    with pytest.raises(ValueError, match="valid"):
+        auth.sign_up("nope", "x", "longenough", db)
+    with pytest.raises(ValueError, match="8"):
+        auth.sign_up("c@d.co", "x", "short", db)
+    assert b"longenough" not in db.read_bytes()
+
+
+def test_demo_account_is_created_once(tmp_path):
+    from affinitylens.ui import auth
+
+    db = tmp_path / "u.db"
+    auth.ensure_demo(db)
+    auth.ensure_demo(db)
+    assert auth.sign_in(auth.DEMO_EMAIL, auth.DEMO_PASSWORD, db) == auth.DEMO_NAME
+
+
+def test_protein_profile_values_are_sensible():
+    from affinitylens.discovery import protein, targets
+
+    mpro = next(t for t in targets.load_demos() if t.key == "covid19_mpro")
+    p = protein.profile(mpro.sequence)
+    assert p["length"] == 306
+    assert 32 < p["mass_kda"] < 35  # Mpro is about 33.8 kDa
+    assert 4 < p["pi"] < 9
+    assert abs(sum(p["groups"].values()) - 100) < 0.5
+
+
+def test_identify_rejects_junk_and_short_sequences():
+    from affinitylens.discovery import resolve
+
+    assert resolve.identify("hello world 123").problem
+    assert resolve.identify("MKT").problem

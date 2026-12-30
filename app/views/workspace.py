@@ -4,17 +4,26 @@ import pandas as pd
 import streamlit as st
 import streamlit.components.v1 as components
 
-from affinitylens.discovery import evidence, pipeline, structures, targets
+from affinitylens.discovery import evidence, pipeline, protein, resolve, structures, targets
 from affinitylens.ui import chem, discovery_ui, helix_skin, proteinviewer, theme, viewer
+
+user = st.session_state.get("user")
+if not user:
+    st.switch_page("views/login.py")
 
 theme.apply()
 helix_skin.apply()
+top, out = st.columns([5, 1], vertical_alignment="center")
+top.markdown(f"Signed in as **{user['name']}**")
+if out.button("Sign out"):
+    st.session_state.clear()
+    st.switch_page("views/landing.py")
 helix_skin.hero(
-    "AI-guided search for",
-    "new drug candidates",
-    "Choose a disease. AffinityLens finds its target protein, proposes compounds, filters out "
-    "unsuitable ones and suggests the most promising few.",
-    "Drug candidate discovery",
+    "Screen a target",
+    "protein",
+    "Paste the amino-acid sequence of a disease-related protein, or load an example. "
+    "AffinityLens identifies it and returns everything it can find out.",
+    "Workspace",
 )
 
 
@@ -24,35 +33,60 @@ def conformers(smiles: str):
 
 
 @st.cache_data(show_spinner="Reading the protein structure")
-def protein(key: str):
+def structure_for(key: str, _target):
     try:
-        return structures.load(demos.get(key, res.target)), ""
+        return structures.load(_target), ""
     except (structures.StructureError, RuntimeError, OSError) as exc:
         return None, str(exc)
 
 
 demos = {d.key: d for d in targets.load_demos()}
-keys = list(demos)
-pick = st.selectbox(
-    "Disease",
-    keys,
-    format_func=lambda k: (
-        f"{demos[k].disease.split(' (')[0]}  (target: {demos[k].name.split(' (')[0]})"
-    ),
+EXAMPLES = {k: f"{d.disease.split(' (')[0]}: {d.name.split(' (')[0]}" for k, d in demos.items()}
+ex = st.selectbox(
+    "Load an example", ["(none)", *EXAMPLES], format_func=lambda k: EXAMPLES.get(k, k)
 )
-go = st.button("Find candidates", type="primary")
+if ex != "(none)" and st.session_state.get("loaded_example") != ex:
+    st.session_state["seq_box"] = demos[ex].sequence
+    st.session_state["loaded_example"] = ex
+    st.rerun()
+raw = st.text_area("Protein sequence (plain letters or FASTA)", height=150, key="seq_box")
+go = st.button("Analyse", type="primary", disabled=not raw.strip())
 
 if go:
-    with st.spinner("Searching. This takes a few minutes."):
+    st.session_state.pop("discovery", None)
+    with st.status("Working. This takes a few minutes.", expanded=True) as box:
         try:
-            result = pipeline.run(demos[pick], pipeline.DiscoveryConfig(), None)
-            result.save()
-            st.session_state["discovery"] = result
+            box.write("Identifying the protein")
+            found = resolve.identify(raw)
+            if found.problem and found.target is None:
+                box.update(label="Could not identify the protein", state="error")
+                st.session_state["problem"] = found.problem
+            else:
+                tgt = found.target
+                st.session_state["how"] = found.how
+                if found.problem:
+                    st.session_state["problem"] = found.problem
+                    st.session_state["partial"] = tgt
+                else:
+                    st.session_state.pop("problem", None)
+                    if not evidence.available(tgt):
+                        box.write(
+                            "Downloading measured compounds for this protein (first time only)"
+                        )
+                        evidence.build(tgt, box.write)
+                    box.write("Searching for candidates")
+                    result = pipeline.run(tgt, pipeline.DiscoveryConfig(), None)
+                    result.save()
+                    st.session_state["discovery"] = result
+                    box.update(label="Done", state="complete", expanded=False)
         except Exception as exc:  # shown to the user, not hidden
-            theme.callout("limit", f"Something went wrong: {type(exc).__name__}: {exc}")
+            box.update(label="Something went wrong", state="error")
+            st.session_state["problem"] = f"{type(exc).__name__}: {exc}"
 
+if st.session_state.get("problem"):
+    theme.callout("limit", st.session_state["problem"])
 res = st.session_state.get("discovery")
-if res is None or res.target.key != pick:
+if res is None:
     st.stop()
 if res.stopped_at:
     theme.callout("limit", f"Could not finish ({res.stopped_at}): {res.message}")
@@ -99,7 +133,9 @@ def detail(cid: str) -> None:
     st.code(c.smiles, language=None)
 
 
-tab_sug, tab_prot, tab_known = st.tabs(["Suggestions", "The protein", "Already known"])
+tab_info, tab_sug, tab_prot, tab_known = st.tabs(
+    ["Protein info", "Suggestions", "3D structure", "Already known"]
+)
 
 with tab_sug:
     for row in sl.itertuples():
@@ -118,13 +154,45 @@ with tab_sug:
     )
 
 
+with tab_info:
+    tg = res.target
+    pr = protein.profile(tg.sequence)
+    st.markdown(f"### {tg.name}")
+    st.markdown(
+        f"{tg.organism}. {('Associated disease: ' + tg.disease.split(' (')[0] + '. ') if tg.disease else ''}"
+        f"{tg.rationale}"
+    )
+    if st.session_state.get("how"):
+        st.caption(st.session_state["how"])
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("Length", f"{pr['length']} residues")
+    c2.metric("Mass", f"{pr['mass_kda']} kDa")
+    c3.metric("Isoelectric point", pr["pi"])
+    c4.metric("UniProt", tg.accession)
+    st.markdown("**Amino-acid makeup (%)**")
+    st.bar_chart(pd.Series(pr["groups"]), horizontal=True, height=170)
+    mq_label, mq_kind, mq_text = discovery_ui.model_quality(res.model_metrics)
+    st.markdown(
+        f"**Measured data and model.** {(res.evidence or {}).get('compounds', 0):,} compounds with measured "
+        f"{(res.evidence or {}).get('measurement', '')} values were used to learn from. "
+        f"{theme.chip(mq_label, mq_kind)} {mq_text}",
+        unsafe_allow_html=True,
+    )
+    with st.expander(f"Sequence ({pr['length']} residues)"):
+        st.code(tg.sequence, language=None)
+    if tg.chembl_target:
+        st.caption(
+            f"ChEMBL target {tg.chembl_target}. Sources: UniProt (CC BY 4.0), ChEMBL (CC BY-SA 3.0), "
+            "RCSB PDB, PubChem."
+        )
+
 with tab_prot:
     st.markdown(
         f"**{res.target.name}** ({res.target.organism}). {res.target.rationale} "
         "Below is a real, experimentally measured structure of this protein with a known drug-like "
         "molecule bound in it."
     )
-    s, why = protein(res.target.key)
+    s, why = structure_for(res.target.key, res.target)
     if s is None:
         st.info("No verified structure is available for this protein. " + why)
     else:

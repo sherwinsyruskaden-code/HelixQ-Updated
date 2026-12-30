@@ -8,7 +8,7 @@ CYAN, PURPLE, BLUE = "#38bdf8", "#a855f7", "#3b82f6"
 CSS = f"""
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap');
-html, body, [class*="st-"], .stApp {{ font-family:'Inter',system-ui,sans-serif; }}
+html, body, .stApp, .stMarkdown, input, textarea, button, label {{ font-family:'Inter',system-ui,sans-serif; }}
 .stApp, [data-testid="stAppViewContainer"], .stMain {{ background:linear-gradient(135deg,{BG} 0%,#0f172a 55%,#1e1b4b 100%) fixed !important; color:#e2e8f0; }}
 .hx-hero h1 {{ color:#fff !important; }}
 .stMain .block-container {{ max-width:1080px; padding-top:2.2rem; }}
@@ -22,6 +22,8 @@ h2,h3,h4,.stMarkdown p,label {{ color:#e2e8f0 !important; }}
 .hx-grad {{ background:linear-gradient(135deg,{CYAN},{PURPLE}); -webkit-background-clip:text;
   background-clip:text; color:transparent; }}
 .hx-hero p {{ color:#94a3b8; font-size:1.08rem; max-width:44rem; }}
+.stMain .hx-card, .stMain .hx-card * {{ color:#cbd5e1 !important; }}
+.stMain .hx-card b {{ color:#fff !important; }}
 .hx-card {{ background:rgba(15,23,42,.7); border:1px solid rgba(56,189,248,.15); border-radius:16px;
   padding:1.1rem 1.3rem; backdrop-filter:blur(8px); }}
 [data-baseweb="select"] > div {{ background:rgba(15,23,42,.8); border-color:rgba(56,189,248,.25);
@@ -58,6 +60,8 @@ h2,h3,h4,.stMarkdown p,label {{ color:#e2e8f0 !important; }}
 [data-testid="stWidgetLabel"] *, [data-testid="stMarkdownContainer"] p, .stCaption, [data-testid="stCaptionContainer"] {{ color:#cbd5e1 !important; }}
 .stMain h1, .stMain h2, .stMain h3 {{ color:#fff !important; }}
 .stMain [data-testid="stWidgetLabel"] p, .stMain [data-testid="stWidgetLabel"] label p {{ color:#cbd5e1 !important; }}
+[data-testid="stStatus"], [data-testid="stExpander"] details, [data-testid="stExpander"] {{ background:rgba(15,23,42,.8) !important; border:1px solid rgba(56,189,248,.2) !important; border-radius:12px; }}
+[data-testid="stStatus"] *, [data-testid="stExpander"] * {{ color:#cbd5e1 !important; }}
 code, pre {{ font-family:'JetBrains Mono',monospace !important; }}
 </style>
 """

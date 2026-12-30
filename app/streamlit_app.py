@@ -21,7 +21,11 @@ st.logo(
     str(HERE / "assets" / "logo.svg"), icon_image=str(HERE / "assets" / "mark.svg"), size="large"
 )
 
-pages = [st.Page(HERE / "views" / "start.py", title="AffinityLens", default=True)]
+pages = [
+    st.Page(HERE / "views" / "landing.py", title="AffinityLens", default=True),
+    st.Page(HERE / "views" / "login.py", title="Sign in", url_path="login"),
+    st.Page(HERE / "views" / "workspace.py", title="Workspace", url_path="workspace"),
+]
 nav = st.navigation(pages, position="hidden")
 device.set_default(st.session_state.get("device_pref", "auto"))
 nav.run()

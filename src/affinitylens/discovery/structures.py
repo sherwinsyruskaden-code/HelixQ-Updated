@@ -109,7 +109,8 @@ def _identity(chain_seq: str, target_seq: str) -> tuple[float, float]:
 
 def load(target: Target, pdb_id: str | None = None) -> dict[str, Any]:
     """Fetch, verify and reduce an experimental complex for ``target`` (ready for the viewer)."""
-    pid = (pdb_id or REFERENCE_PDB.get(target.key, "")).upper()
+    hinted = next((n[4:] for n in target.notes if n.startswith("pdb:")), "")
+    pid = (pdb_id or REFERENCE_PDB.get(target.key, "") or hinted).upper()
     if not pid:
         raise StructureError("No reference structure is registered for this target.")
     try:
