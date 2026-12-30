@@ -1,6 +1,7 @@
 import { D, T, f1, f2, nf, esc, molSVG, drawMol, validationChart, validationLegend, dumbbell, dumbbellLegend, funnel, funnelNodes, strip, NOVELTY } from "./charts.js";
 import { state, setTarget, $, $$, reduce, arrow, fitMols } from "./core.js";
 import { mountPlate } from "./plate.js";
+import { mountStory } from "./story.js";
 
 const tabsHTML = (id) => `<div class="tabs" role="group" aria-label="Choose a demonstration target" data-tabs="${id}">${D.targets.map((t, i) => `<button type="button" data-k="${t.key}" aria-pressed="${t.key === state.target}"><i>${"abcd"[i]}</i>${esc(t.disease)}</button>`).join("")}</div>`;
 
@@ -32,6 +33,25 @@ export function home() {
     <div><b class="num">${nCand}</b><span>shortlisted candidates across the four runs</span></div>
     <div><b class="num">${nf(nMeas)}</b><span>measured compounds used to train and check the models</span></div>
     <div><b class="num">${nf(nGen)}</b><span>candidate structures generated, then filtered down</span></div>
+  </div>
+</section>
+
+<section class="story" id="story" data-toc="Pathogen to molecule" aria-label="Scroll story: from the pathogen to a candidate molecule">
+  <div class="story__stick">
+    <canvas aria-hidden="true"></canvas>
+    <div class="story__text">
+      <div class="runhead"><span>From pathogen to molecule</span><span>Scroll</span></div>
+      <div class="story__steps">
+        <div data-step class="on"><h2 class="h2">Start with <em>the pathogen.</em></h2><p>${esc(heroT.disease)} is caused by SARS-CoV-2. Its main protease cuts the viral polyprotein into working pieces, which makes it a drug target.</p><small>Virion drawn as a schematic for orientation. Not to scale, not experimental data.</small></div>
+        <div data-step><h2 class="h2">Zoom to <em>one protein.</em></h2><p>The main protease, as measured by X-ray crystallography (PDB ${s.pdb_id}, ${s.resolution}&nbsp;&Aring;). Each line is the backbone of one chain of ${s.n_residues} residues.</p><small>Experimental structure, C-alpha trace.</small></div>
+        <div data-step><h2 class="h2">Find <em>the pocket.</em></h2><p>Blue dots are the ${s.n_pocket_residues} residues lining the site where the crystallised inhibitor ${s.ligand_id} (red) sits. That site is what a candidate has to suit.</p><small>The red ligand belongs to the experiment. It is not a candidate.</small></div>
+        <div data-step><h2 class="h2">End with <em>a molecule.</em></h2><p>${hc.id} is the top-ranked candidate: predicted ${heroT.unit} ${f1(hc.pred)}, 90&nbsp;% interval ${f1(hc.low)} to ${f1(hc.high)}.</p><small>A computed shape (${esc(hc.conformer.method)} conformer) of the isolated molecule, shown apart from the protein. Not docked, not a binding pose.</small></div>
+      </div>
+      <ol class="story__marks" aria-label="Story stages">
+        <li><button type="button" data-mark class="on">Pathogen</button></li><li><button type="button" data-mark>Protein</button></li><li><button type="button" data-mark>Pocket</button></li><li><button type="button" data-mark>Molecule</button></li>
+      </ol>
+    </div>
+    <div class="story__bar" aria-hidden="true"><i></i></div>
   </div>
 </section>
 
@@ -72,7 +92,6 @@ export function home() {
       <h2 class="h2 split">A target, <em>drawn from experiment.</em></h2>
       <p class="drop">The plate shows the C-alpha trace of the SARS-CoV-2 main protease as measured by X-ray crystallography (${s.resolution}&nbsp;&Aring; resolution), with the inhibitor that was crystallised in it. Pale dots are the ${s.n_pocket_residues} residues lining that ligand.</p>
       <p style="color:var(--ink2);font-size:.98rem">This is the target as it was observed. The candidates in this preview are <b>not</b> placed in it: AffinityLens predicts potency from measured chemistry, not from docking.</p>
-      <p class="rail-note"><button class="btn btn--ghost btn--sm" id="plateAuto" type="button">Pause rotation</button></p>
     </div>
     <figure class="fig rv" style="grid-column:7/-1" data-io>
       <div class="plateframe" id="plate" tabindex="0" role="img" aria-label="Rotatable engraved plate of the C-alpha trace of the main protease with its crystallised ligand"></div>
@@ -117,11 +136,11 @@ export function home() {
     const hm = $("#heroMol", root);
     if (reduce) drawMol(hm, 1);
     else { drawMol(hm, 0); const t0 = performance.now() + 450; const step = (n) => { const p = Math.min(1, Math.max(0, (n - t0) / 2600)); drawMol(hm, 1 - Math.pow(1 - p, 2.2)); if (p < 1) id = requestAnimationFrame(step); }; var id = requestAnimationFrame(step); cl.push(() => cancelAnimationFrame(id)); }
+    cl.push(mountStory(root, s, hc));
     // plate
     const pl = mountPlate($("#plate", root), s);
     cl.push(() => pl.destroy());
     cl.push(((h) => { addEventListener("scroll", h, { passive: true }); return () => removeEventListener("scroll", h); })(() => { const r = $("#plate", root).getBoundingClientRect(); pl.setScroll(Math.min(1, Math.max(0, (innerHeight - r.top) / (innerHeight + r.height)))); }));
-    $("#plateAuto", root).addEventListener("click", (e) => { const on = pl.toggleAuto(); e.target.textContent = on ? "Pause rotation" : "Resume rotation"; });
     // target tabs
     const redraw = () => {
       const t = T(state.target), nodes = funnelNodes(t);
