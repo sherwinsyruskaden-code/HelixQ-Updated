@@ -486,3 +486,5 @@ textarea.seq--big:focus{outline:none;box-shadow:8px 8px 0 var(--red);transform:t
 .reli p{margin:0 0 8px}
 .nm{display:flex;gap:14px;align-items:center;margin-top:10px}
 .nm__fig{flex:0 0 120px;height:90px}
+.glossary dt{font-weight:600;margin-top:16px}
+.glossary dd{margin:4px 0 0;max-width:68ch}

@@ -37,7 +37,7 @@ export function results(t) {
   </div>
   <p class="msg ${t.support.tier === 'validated' ? 'ok' : 'bad'}" style="margin-top:22px"><b>${esc(t.support.label)}.</b> ${esc(t.support.summary)} ${t.support.checks.filter((c) => c.warn).map((c) => esc(c.detail)).join(" ")}</p>
   ${coverage(t)}
-  <div class="exportbar rv" data-io style="margin-top:22px"><button class="btn btn--sm" id="expCsv" type="button">Download CSV</button><button class="btn btn--sm btn--ghost" id="expJson" type="button">Download JSON</button></div>
+  <div class="exportbar rv" data-io style="margin-top:22px"><button class="btn btn--sm" id="expCsv" type="button">Download CSV</button><button class="btn btn--sm btn--ghost" id="expJson" type="button">Download JSON</button><a class="btn btn--sm btn--ghost" href="#/methods/guide">How to read these results</a></div>
 </section>
 
 <section class="sec" data-toc="All ten at a glance" id="glance" style="padding-top:clamp(40px,6vw,80px)">

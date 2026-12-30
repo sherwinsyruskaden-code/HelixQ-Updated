@@ -5,6 +5,7 @@ import { api } from "./live.js";
 const tbl = (t) => `<h4 style="margin:26px 0 8px">${esc(t.title)}</h4><div style="overflow-x:auto"><table class="dtable bt"><thead><tr>${t.header.map((h) => `<th scope="col">${esc(h)}</th>`).join("")}</tr></thead><tbody>${t.rows.map((r) => `<tr>${r.map((c, i) => (i ? `<td>${esc(c)}</td>` : `<th scope="row">${esc(c)}</th>`)).join("")}</tr>`).join("")}</tbody></table></div>`;
 
 const SECTIONS = [
+  ["guide", "How to read a result", false],
   ["qubo", "QUBO optimiser", false],
   ["evaluation", "Model evaluation", false],
   ["datasets", "Datasets", false],
@@ -17,6 +18,15 @@ const SECTIONS = [
 export function methods(slug) {
   const sel = D.targets[0].stages.find((s) => s.stage.startsWith("Rank")).config;
   const body = {
+    guide: `<dl class="glossary">
+      <dt>Where the candidates come from</dt><dd>They are generated, not found. Known active compounds for the target are edited by small chemical changes (swap a group, move an atom, add a fluorine) and recombined from fragments (BRICS). Every structure is standardised, checked for valid chemistry and removed if it repeats. They are candidates to consider, not discoveries.</dd>
+      <dt>What the model predicts</dt><dd>One XGBoost model per target, an ensemble of five, learned from compounds whose activity was measured in laboratory assays recorded in ChEMBL. It predicts a number for a new structure: how strongly it is expected to bind or inhibit this one protein.</dd>
+      <dt>Fingerprints and RDKit</dt><dd>RDKit is open-source chemistry software. It turns each structure into a 2048-position fingerprint that records which small substructures are present, plus nine descriptors such as weight and polarity. The model sees only these numbers. Similarity between two molecules is the overlap of their fingerprints (Tanimoto, 0 to 1).</dd>
+      <dt>Units and what is measured</dt><dd>pIC50, pKi and similar values are the negative base-10 logarithm of the concentration needed for an effect. One unit higher means ten times more potent. Values on this site are predictions unless a card says &ldquo;measured&rdquo;. Each candidate page shows the closest compound that was measured, so you can compare.</dd>
+      <dt>Uncertainty</dt><dd>Each prediction has a 90&nbsp;% interval. On compounds held out during validation, about 90&nbsp;% of true values fell inside intervals of this kind. That is an average over many compounds, not a promise about one. Molecules unlike the training data get wider intervals and a warning, and the average coverage there is lower.</dd>
+      <dt>The shortlist optimiser</dt><dd>Picking the ten highest scores tends to return ten near-copies. The optimiser instead maximises total score minus a penalty for similar pairs, written as a QUBO and solved exactly on an ordinary computer (mixed-integer programming). It is classical optimisation. No quantum computer is used and no quantum advantage is claimed.</dd>
+      <dt>What the novelty check shows</dt><dd>&ldquo;Potentially novel&rdquo; means an exact structure search in ChEMBL and PubChem found nothing. It does not mean patentable, never made, or inventive, because the databases hold only part of chemistry. A search that failed is reported as such and is never counted as novel.</dd>
+      <dt>Why predicted activity is not a drug</dt><dd>A prediction concerns binding strength to one protein. Whether a compound is absorbed, reaches the target, avoids other proteins, is safe and can be made is not predicted here. Only laboratory experiments can establish activity.</dd></dl>`,
     validation: `<div id="dval"><p>Loading the recorded validation.</p></div>`,
     benchmarks: `<div id="bench"><p>Loading the recorded results.</p></div>`,
     qubo: `<p>The final ten are chosen by an optimiser, not by sorting on predicted potency. It maximises the predicted potency of the chosen set and penalises pairs that are structurally similar, so that the shortlist stays varied. The same problem can be written as a QUBO and solved exactly or by annealing.</p>
