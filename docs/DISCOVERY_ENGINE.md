@@ -157,9 +157,49 @@ checks wiring, not scientific accuracy.
   still enforced. [`test_jobstore.py`]
 * The progress display only shows stages the server has reported.
 
+## 7b. Product-completion additions (implemented, tested)
+
+* **Model provenance.** Every trained model stores a `provenance` record in its metadata: the
+  SHA-256 of the sorted `inchikey:pact` training table, target, seed, compound count, feature
+  definition (Morgan counts, radius 2, 2048 bits, nine RDKit descriptors), XGBoost parameters,
+  ensemble size, validation protocol (scaffold-grouped 5-fold, 3-member folds, 1000-sample
+  bootstrap), versions of Python, RDKit, XGBoost and scikit-learn, the code commit and a
+  timestamp. A model is retrained when the hash of the current curated data differs, not only when
+  the count differs. Checkpoints trained before this existed received the record through
+  `scripts/refresh_conformal.py` (`recorded_after_training: true`); no model was retrained.
+  Cross-validation and same-seed predictions are tested for determinism. [`test_targetmodel_repro.py`]
+* **Reliability on every prediction.** Candidate pages and the Predict page show whether the
+  molecule is inside the model's known chemistry, the interval half-width, and the closest
+  measured compound (structure, measured value, similarity) from the training data. The text says
+  the 90 % figure is a long-run average, not a guarantee for one molecule. The Predict page shows
+  the target's support tier when it is not `validated`.
+* **Novelty coverage and retry.** The results page reports how many candidates were searched,
+  found, already known, failed and never sent. `POST /api/runs/{name}/recheck-novelty` re-asks
+  failed lookups (`retry`) or additionally searches more unsearched candidates (`more`, at most
+  120 per call, 150 s budget), re-runs the shortlist optimiser on the enlarged pool and rewrites
+  the run files. A lookup that fails again stays `insufficient_evidence`. [`test_pipeline_e2e.py`]
+* **Generation review.** `scripts/review_generation.py` compares the two generators on a run.
+  Analogue transforms give most candidates and a low mean pairwise similarity inside the family
+  (0.17 to 0.29); BRICS recombinants are more scaffold-diverse per candidate (up to 884 distinct
+  scaffolds from 1,480) but are further from the measured chemistry, so the score penalty kept
+  them out of the novelty search: 0 to 11 BRICS candidates were ever searched per run and none
+  reached a shortlist. The search order now reserves 20 % for BRICS candidates
+  (`brics_share`). They are still ranked on the same score, so they enter a shortlist only if
+  they score well. [`test_discovery.py`]
+* **QUBO checks.** Selection is reproducible for every solver with a fixed seed, uses real
+  Morgan-fingerprint Tanimoto similarity, and returns exactly the requested size. [`test_rank_select.py`]
+* **API hardening.** Target keys, run names, identification ids and solver names are pattern
+  checked; shortlist size and weights are range checked; SMILES and sequence length are capped;
+  the identification store holds at most 200 entries; the first page load no longer waits for the
+  cache (it is built in a background thread at start-up). A test fails if the front end calls an
+  `/api/...` path that is not a route.
+* **Methods page.** A plain-language section, "How to read a result", explains generation,
+  fingerprints, RDKit, what the model predicts, units, uncertainty, the optimiser, what the
+  novelty check can and cannot show, and why predicted activity is not a drug.
+
 ## 8. Verification on this branch
 
-* Automated: 457 tests passed, 2 skipped (the optional live novelty check and one existing
+* Automated: 469 tests passed, 2 skipped (the optional live novelty check and one existing
   parametrised placeholder), 0 failed. The count was 418 passed and 1 skipped before this work.
 * Live check of the external services, run once with `AFFINITYLENS_LIVE=1`: passed.
 * Real end-to-end run through the API on HIV-1 protease (model already trained and validated):
@@ -175,6 +215,14 @@ checks wiring, not scientific accuracy.
 * Found by the tests: a race between a cancel request and the worker's final save could leave an
   old "running" state in the store. Saves are now serialised.
 
+* Demo runs refreshed after the interval, provenance and search-order changes (one at a time, no
+  retraining): COVID-19 Mpro, EGFR and acetylcholinesterase now match the HIV run. Each searched
+  119 to 120 candidates (6 to 10 lookups failed and can be retried from the results page). With
+  the 20 % BRICS share, 24 BRICS candidates per run were searched and all were not found in the
+  databases, yet none entered a shortlist: they are mostly outside the model's known chemistry
+  and the ranking penalises that. The shortlists remain analogue-derived; this is reported rather
+  than tuned away.
+
 ## 9. Limitations
 
 * The affinity model predicts from structure only, per target, on public ChEMBL data. It cannot
@@ -185,6 +233,7 @@ checks wiring, not scientific accuracy.
 * The synthetic accessibility score estimates how common a structure's fragments are; it is not a
   route.
 * Novelty is relative to the databases searched, at the time they were searched.
+* BRICS recombinants rarely rank high because they are further from measured chemistry.
 * Out-of-domain intervals under-cover (about 76 %).
 * Intervals are not bounded by what is physically plausible: a predicted pKi of 10.8 has an
   interval up to 12.4.
