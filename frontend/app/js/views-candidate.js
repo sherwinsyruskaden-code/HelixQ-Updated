@@ -5,7 +5,7 @@ import { mountPlate } from "./plate.js";
 export function candidate(t, c) {
   const i = t.candidates.indexOf(c), prev = t.candidates[i - 1], next = t.candidates[i + 1];
   const m = t.model, cf = c.conformer, s = t.structure;
-  const warn = (c.why.match(/Structural warnings: ([^.]*(?:\.[0-9][^.]*)*)\./) || [])[1];
+  const warn = (c.warnings && c.warnings.length ? c.warnings.join("; ") : null) || (c.why.match(/Structural warnings: ([^.]*(?:\.[0-9][^.]*)*)\./) || [])[1];
   const html = `
 <section data-toc="Abstract" id="abs">
   <div class="runhead"><span><b>Entry ${c.rank}</b> of ${t.candidates.length} &middot; ${esc(t.disease)}</span><span><a href="#/results/${t.key}" style="text-decoration:none">&larr; Results</a></span></div>
@@ -68,7 +68,8 @@ export function candidate(t, c) {
   <div class="runhead"><span><b>&sect;&thinsp;3</b>&nbsp; Novelty and feasibility</span><span>What was checked</span></div>
   <div class="g"><div style="grid-column:1/6"><h2 class="h2 split">Not found, <em>not proved new.</em></h2></div>
     <div style="grid-column:6/-1" class="rv" data-io>
-      <p><span class="tag tag--blue">${NOVELTY[c.novelty]}</span> The structure was not found in ChEMBL or PubChem. A database search can only fail to find something; it cannot show that nobody has made it.</p>
+      <p><span class="tag tag--blue">${NOVELTY[c.novelty]}</span> ${c.novelty === "potentially_novel" ? "The structure was not found in the databases below. A database search can only fail to find something; it cannot show that nobody has made it." : esc(NOVELTY[c.novelty]) + ". See the evidence below."}</p>
+      <ul class="checks">${(c.novelty_evidence || []).map((e) => `<li><b>${esc(e.source)}</b>: ${e.result === "none" ? "no match" : e.result === "exact" ? "exact match" : e.result === "connectivity" ? "same skeleton (stereo or isotope variant)" : "could not be searched (" + esc(e.error || "error") + ")"}${e.url ? ` &middot; <a href="${esc(e.url)}" target="_blank" rel="noopener">${esc(e.id || "record")}</a>` : ""}</li>`).join("")}</ul>
       <p><span class="tag tag--mute">Passed structure rules</span> No hard rejection (synthetic accessibility score ${c.sa}, limit 6; no PAINS alert).${warn ? ` <span class="tag tag--red">Warning</span> The checker flagged: ${esc(warn)}.` : ""} A score is not a synthesis route.</p></div></div>
 </section>
 

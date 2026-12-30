@@ -78,6 +78,9 @@ def fetch(
             if exc.code == 404:
                 raise SourceError(f"not found (404): {full}") from exc
             last = exc
+            if exc.code in (429, 503):  # rate limited or busy: honour Retry-After when given
+                wait = exc.headers.get("Retry-After", "") if exc.headers else ""
+                time.sleep(min(60.0, float(wait)) if wait.isdigit() else 5.0 * (attempt + 1))
         except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException) as exc:
             last = exc
         log.warning("fetch failed (%s), attempt %d of %d: %s", last, attempt + 1, retries, full)

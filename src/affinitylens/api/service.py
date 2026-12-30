@@ -35,7 +35,7 @@ METRIC_KEYS = (
     "n_compounds", "spearman", "spearman_ci", "rmse", "rmse_ci", "rmse_train_mean_baseline",
     "rmse_nearest_neighbour_baseline", "beats_nearest_neighbour", "status",
 )  # fmt: skip
-ENTRY_VERSION = 2  # bump when the shape of entry() changes so stale caches are ignored
+ENTRY_VERSION = 3  # bump when the shape of entry() changes so stale caches are ignored
 _lock = threading.Lock()
 _conf_cache: dict[str, dict | None] = {}
 _ident: dict[str, targets.Target] = {}
@@ -86,8 +86,24 @@ def _num(row: pd.Series, k: str, nd: int = 2) -> float | None:
     return None if v is None or pd.isna(v) else round(float(v), nd)
 
 
+def _listy(v: Any) -> list:
+    if isinstance(v, list):
+        return v
+    if isinstance(v, str) and v.startswith("["):
+        try:
+            return ast.literal_eval(v)
+        except (ValueError, SyntaxError):
+            return []
+    return []
+
+
 def candidate(row: pd.Series) -> dict[str, Any]:
     return {
+        "novelty_evidence": _listy(row.get("novelty_evidence")),
+        "novelty_checked": _listy(row.get("novelty_checked")),
+        "novelty_not_checked": _listy(row.get("novelty_not_checked")),
+        "in_domain": bool(row.get("in_domain", True)),
+        "n_warnings": int(row.get("n_warnings") or 0), "warnings": _listy(row.get("warnings")),
         "id": row.candidate_id, "rank": int(row["rank"]), "smiles": row.smiles,
         "pred": _num(row, "pred"), "low": _num(row, "low"), "high": _num(row, "high"),
         "spread": _num(row, "spread", 3), "novelty": row.novelty, "feasibility": row.feasibility,

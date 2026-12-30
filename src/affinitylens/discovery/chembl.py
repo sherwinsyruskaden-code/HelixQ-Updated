@@ -80,6 +80,29 @@ def molecule_by_inchikey(inchikey: str, *, offline: bool = False) -> dict[str, A
     }
 
 
+def molecules_by_inchikeys(
+    keys: list[str], *, offline: bool = False, timeout: float = 60.0, retries: int = 2
+) -> dict[str, dict[str, Any] | None]:
+    """Batch lookup: ``{inchikey: molecule or None}`` for up to ~25 keys in one request."""
+    js = sources.get_json(
+        f"{API}/molecule.json",
+        {"molecule_structures__standard_inchi_key__in": ",".join(sorted(keys)), "limit": 100},
+        offline=offline,
+        timeout=timeout,
+        retries=retries,
+    )
+    found: dict[str, dict[str, Any] | None] = dict.fromkeys(keys)
+    for m in js.get("molecules", []):
+        k = (m.get("molecule_structures") or {}).get("standard_inchi_key")
+        if k in found and found[k] is None:
+            found[k] = {
+                "chembl_id": m["molecule_chembl_id"],
+                "name": m.get("pref_name"),
+                "max_phase": m.get("max_phase"),
+            }
+    return found
+
+
 def molecule_by_connectivity(first_block: str, *, offline: bool = False) -> list[str]:
     """ChEMBL ids sharing an InChIKey connectivity block (same skeleton, any stereo or isotopes)."""
     js = sources.get_json(

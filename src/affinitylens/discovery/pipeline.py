@@ -36,7 +36,10 @@ STAGES = [
 class DiscoveryConfig:
     seed: int = 0
     n_brics: int = 1500
-    novelty_pool: int = 60
+    novelty_pool: int = 60  # first batch size and step
+    novelty_target: int = 80  # stop once this many potentially novel candidates are confirmed
+    novelty_max: int = 240  # never send more than this many compounds to the databases
+    novelty_seconds: float = 1200.0  # time budget for the whole staged check
     online_novelty: bool = True
     potency_floor: float | None = None  # default: median pActivity of the known actives
     rank: rank.RankConfig = field(default_factory=rank.RankConfig)
@@ -224,25 +227,42 @@ def run(
         t0,
     )
 
-    # 6. novelty: check the best-scoring candidates online (bounded, cached)
+    # 6. novelty: staged. Best-scoring diverse candidates go to the databases in batches until
+    # enough are confirmed potentially novel, the cap is reached or the time budget is used. The
+    # rest stay "not_checked": they are never treated as novel.
     t0 = time.perf_counter()
     say(6, STAGES[6], "running")
     refs = [novelty.benchmark_reference()]
     cand = ok[ok.pred >= floor].sort_values("score", ascending=False)
-    check = _diverse_head(cand, cfg.novelty_pool)
-    nov = [
-        novelty.classify(r.inchikey, r.smiles, refs, online=cfg.online_novelty)
-        for r in check.itertuples()
-    ]
-    ncol = pd.DataFrame(nov, index=check.index)
+    order = _diverse_head(cand, cfg.novelty_max)
+    health = novelty.Health()
+    parts: list[pd.DataFrame] = []
+    n_novel = 0
+    for i in range(0, len(order), cfg.novelty_pool):
+        batch = order.iloc[i : i + cfg.novelty_pool]
+        rows = [(r.inchikey, r.smiles) for r in batch.itertuples()]
+        res_b = novelty.classify_many(rows, refs, online=cfg.online_novelty, health=health)
+        parts.append(pd.DataFrame(res_b, index=batch.index))
+        n_novel += sum(r["novelty"] == "potentially_novel" for r in res_b)
+        say(6, STAGES[6], f"{sum(len(p) for p in parts)} compounds checked, {n_novel} not found")
+        if n_novel >= cfg.novelty_target or time.perf_counter() - t0 > cfg.novelty_seconds:
+            break
+    ncol = pd.concat(parts) if parts else pd.DataFrame(index=[], columns=["novelty"])
     ok = ok.join(ncol)
     ok["novelty"] = ok["novelty"].fillna("not_checked")
-    counts = ncol.novelty.value_counts().to_dict()
+    counts = ncol.novelty.value_counts().to_dict() if len(ncol) else {}
+    n_checked = len(ncol)
     stage(
         6,
-        f"{len(check)} top candidates checked: " + ", ".join(f"{v} {k}" for k, v in counts.items()),
+        f"{n_checked} of {len(ok)} candidates checked: "
+        + (", ".join(f"{v} {k}" for k, v in counts.items()) or "none")
+        + f"; {len(ok) - n_checked} not checked",
         t0,
         counts=counts,
+        checked=n_checked,
+        not_checked=len(ok) - n_checked,
+        eligible=len(cand),
+        lookup_failures=health.failures,
     )
 
     # 7. rank and select among potentially novel candidates

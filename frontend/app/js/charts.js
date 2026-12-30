@@ -5,7 +5,7 @@ export const f1 = (x) => (+x).toFixed(1);
 export const f2 = (x) => (+x).toFixed(2);
 export const nf = (x) => Number(x).toLocaleString("en-GB");
 export const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-export const NOVELTY = { potentially_novel: "Potentially novel", exact_known: "Exact match found", insufficient_evidence: "Insufficient evidence" };
+export const NOVELTY = { potentially_novel: "Potentially novel", exact_known: "Exact match found", known_drug: "Known drug", equivalent_known: "Equivalent compound known", insufficient_evidence: "Insufficient evidence", not_checked: "Not checked" };
 
 /** Recolour the RDKit depiction into the engraved ink palette; make bonds drawable. */
 export function molSVG(svg) {

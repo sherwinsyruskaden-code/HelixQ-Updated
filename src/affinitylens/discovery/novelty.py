@@ -7,6 +7,7 @@ Classes (from strongest evidence of being known to weakest):
 ``equivalent_known`` same InChIKey connectivity block only (stereoisomer, isotopologue)
 ``potentially_novel`` not found in *any* of the databases that were successfully searched
 ``insufficient_evidence`` not found, but at least one search failed or was not run
+``not_checked``     never sent to the databases (outside the staged check budget)
 
 "Potentially novel" always means "not found in the databases listed in ``checked``" and says
 nothing about the wider literature, patents or unpublished work.
@@ -32,6 +33,7 @@ CLASSES = (
     "equivalent_known",
     "potentially_novel",
     "insufficient_evidence",
+    "not_checked",
 )
 
 
@@ -62,7 +64,11 @@ def benchmark_reference() -> Reference:
 def _pubchem(inchikey: str, smiles: str) -> tuple[str, str | None]:
     """('exact'|'connectivity'|'none', note) from PubChem; raises SourceError on failure."""
     rec = sources.fetch(
-        f"{PUBCHEM}/inchikey/{inchikey}/cids/JSON", allow_404=True, pause=0.25, retries=2
+        f"{PUBCHEM}/inchikey/{inchikey}/cids/JSON",
+        allow_404=True,
+        pause=0.25,
+        retries=2,
+        timeout=30,
     )
     if rec.get("status") != 404:
         cids = json.loads(rec["body"])["IdentifierList"]["CID"]
@@ -73,6 +79,7 @@ def _pubchem(inchikey: str, smiles: str) -> tuple[str, str | None]:
         allow_404=True,
         pause=0.25,
         retries=2,
+        timeout=30,
     )
     if rec.get("status") != 404:
         body = json.loads(rec["body"])
@@ -82,17 +89,51 @@ def _pubchem(inchikey: str, smiles: str) -> tuple[str, str | None]:
     return "none", None
 
 
+class Health:
+    """Tracks external-service failures so a dead service is skipped, not retried per compound."""
+
+    LIMIT = 4  # consecutive failures before a service is treated as unavailable for the run
+
+    def __init__(self) -> None:
+        self.streak: dict[str, int] = {}
+        self.failures: dict[str, int] = {}
+
+    def ok(self, service: str) -> None:
+        self.streak[service] = 0
+
+    def fail(self, service: str) -> None:
+        self.streak[service] = self.streak.get(service, 0) + 1
+        self.failures[service] = self.failures.get(service, 0) + 1
+
+    def down(self, service: str) -> bool:
+        return self.streak.get(service, 0) >= self.LIMIT
+
+
+_UNSET: Any = object()
+CHEMBL_URL = "https://www.ebi.ac.uk/chembl/compound_report_card/"
+PUBCHEM_URL = "https://pubchem.ncbi.nlm.nih.gov/compound/"
+
+
 def classify(
     inchikey: str,
     smiles: str,
     references: list[Reference],
     *,
     online: bool = True,
+    chembl_hit: Any = _UNSET,
+    health: Health | None = None,
 ) -> dict[str, Any]:
+    """Classify one structure and keep the evidence behind the class.
+
+    ``chembl_hit`` may carry a batch-lookup result (a molecule dict, ``None`` for no match, or an
+    exception if the batch failed) so the exact ChEMBL check is not repeated per compound.
+    """
+    health = health or Health()
     checked: list[str] = []
     failed: list[str] = []
     exact: list[str] = []
     equiv: list[str] = []
+    evidence: list[dict[str, Any]] = []
     drug_name: str | None = None
     is_drug = False
     block = connectivity_block(inchikey)
@@ -100,31 +141,73 @@ def classify(
         checked.append(ref.name)
         if inchikey in ref.keys:
             exact.append(ref.name)
+            evidence.append({"source": ref.name, "result": "exact"})
         elif block in ref.blocks:
             equiv.append(ref.name)
+            evidence.append({"source": ref.name, "result": "connectivity"})
+        else:
+            evidence.append({"source": ref.name, "result": "none"})
     if online:
-        try:
-            m = chembl.molecule_by_inchikey(inchikey)
-            checked.append("ChEMBL")
-            if m:
-                exact.append(f"ChEMBL {m['chembl_id']}")
-                drug_name = m.get("name")
-                is_drug = str(m.get("max_phase")) in {"4", "4.0"}
-            elif chembl.molecule_by_connectivity(block):
-                equiv.append("ChEMBL")
-        except sources.SourceError as exc:
-            failed.append(f"ChEMBL ({exc})")
-        try:
-            kind, note = _pubchem(inchikey, smiles)
-            checked.append("PubChem")
-            if kind == "exact":
-                exact.append(f"PubChem {note}")
-            elif kind == "connectivity":
-                equiv.append(f"PubChem {note}")
-        except sources.SourceError as exc:
-            failed.append(f"PubChem ({exc})")
-        except (KeyError, json.JSONDecodeError) as exc:  # unexpected reply shape
-            failed.append(f"PubChem (unreadable reply: {exc})")
+        if health.down("ChEMBL"):
+            failed.append("ChEMBL (service unavailable, skipped after repeated failures)")
+            evidence.append({"source": "ChEMBL", "result": "error", "error": "service unavailable"})
+        else:
+            try:
+                m = chembl.molecule_by_inchikey(inchikey) if chembl_hit is _UNSET else chembl_hit
+                if isinstance(m, Exception):
+                    raise m
+                checked.append("ChEMBL")
+                health.ok("ChEMBL")
+                if m:
+                    exact.append(f"ChEMBL {m['chembl_id']}")
+                    drug_name = m.get("name")
+                    is_drug = str(m.get("max_phase")) in {"4", "4.0"}
+                    evidence.append(
+                        {"source": "ChEMBL", "result": "exact", "id": m["chembl_id"],
+                         "url": CHEMBL_URL + m["chembl_id"], "name": drug_name,
+                         "max_phase": m.get("max_phase")}
+                    )  # fmt: skip
+                else:
+                    ids = chembl.molecule_by_connectivity(block)
+                    if ids:
+                        equiv.append("ChEMBL")
+                        evidence.append(
+                            {"source": "ChEMBL", "result": "connectivity", "id": ids[0],
+                             "url": CHEMBL_URL + ids[0]}
+                        )  # fmt: skip
+                    else:
+                        evidence.append({"source": "ChEMBL", "result": "none"})
+            except sources.SourceError as exc:
+                health.fail("ChEMBL")
+                failed.append(f"ChEMBL ({exc})")
+                evidence.append({"source": "ChEMBL", "result": "error", "error": str(exc)[:160]})
+        if health.down("PubChem"):
+            failed.append("PubChem (service unavailable, skipped after repeated failures)")
+            evidence.append(
+                {"source": "PubChem", "result": "error", "error": "service unavailable"}
+            )
+        else:
+            try:
+                kind, note = _pubchem(inchikey, smiles)
+                checked.append("PubChem")
+                health.ok("PubChem")
+                cid = (note or "").replace("CID ", "")
+                url = PUBCHEM_URL + cid if cid else None
+                if kind == "exact":
+                    exact.append(f"PubChem {note}")
+                elif kind == "connectivity":
+                    equiv.append(f"PubChem {note}")
+                evidence.append({"source": "PubChem", "result": kind, "id": note, "url": url})
+            except sources.SourceError as exc:
+                health.fail("PubChem")
+                failed.append(f"PubChem ({exc})")
+                evidence.append({"source": "PubChem", "result": "error", "error": str(exc)[:160]})
+            except (KeyError, json.JSONDecodeError) as exc:  # unexpected reply shape
+                health.fail("PubChem")
+                failed.append(f"PubChem (unreadable reply: {exc})")
+                evidence.append(
+                    {"source": "PubChem", "result": "error", "error": "unreadable reply"}
+                )
     else:
         failed.append("online databases not searched")
     if is_drug:
@@ -142,5 +225,34 @@ def classify(
         "novelty_matches": exact + equiv,
         "novelty_checked": checked,
         "novelty_not_checked": failed,
+        "novelty_evidence": evidence,
         "known_name": drug_name,
     }
+
+
+def classify_many(
+    rows: list[tuple[str, str]],
+    references: list[Reference],
+    *,
+    online: bool = True,
+    health: Health | None = None,
+    batch: int = 25,
+) -> list[dict[str, Any]]:
+    """Classify ``(inchikey, smiles)`` pairs; ChEMBL exact matches are looked up in batches."""
+    health = health or Health()
+    hits: dict[str, Any] = {}
+    if online:
+        for i in range(0, len(rows), batch):
+            keys = sorted({k for k, _ in rows[i : i + batch]})
+            if health.down("ChEMBL"):
+                break
+            try:
+                hits |= chembl.molecules_by_inchikeys(keys)
+                health.ok("ChEMBL")
+            except sources.SourceError as exc:
+                health.fail("ChEMBL")
+                hits |= dict.fromkeys(keys, exc)
+    return [
+        classify(k, smi, references, online=online, chembl_hit=hits.get(k, _UNSET), health=health)
+        for k, smi in rows
+    ]
