@@ -84,3 +84,49 @@ def test_cancel_unknown_job_is_409_and_job_list_is_a_list(tmp_path, monkeypatch)
     monkeypatch.setattr(jobstore, "DB", tmp_path / "jobs.sqlite")
     assert client.post("/api/jobs/nope/cancel").status_code == 409
     assert client.get("/api/jobs").json() == []
+
+
+def test_every_api_path_the_front_end_calls_is_a_route() -> None:
+    import re
+    from pathlib import Path
+
+    js = Path(__file__).resolve().parents[2] / "frontend" / "app" / "js"
+    called = set()
+    for f in js.glob("*.js"):
+        for m in re.findall(r"/api/[A-Za-z0-9_/${}.\-]*", f.read_text(encoding="utf-8")):
+            called.add(re.sub(r"\$\{[^}]*\}", "X", m).rstrip("."))
+    patterns = [
+        re.sub(r"\{[^}]+\}", "[^/]+", r.path) for r in api_app.app.routes if hasattr(r, "path")
+    ]
+    for path in called:
+        probe = path.replace("export.X", "export.csv")
+        assert any(re.fullmatch(p, probe) for p in patterns), f"no route for {path}"
+
+
+def test_bad_inputs_are_rejected_before_any_work() -> None:
+    assert (
+        client.post("/api/predict", json={"target_key": "../../x", "smiles": "C"}).status_code
+        == 422
+    )
+    assert (
+        client.post("/api/predict", json={"target_key": "t", "smiles": "C" * 5000}).status_code
+        == 422
+    )
+    assert (
+        client.post("/api/jobs", json={"target_key": "covid19_mpro", "k": 500}).status_code == 422
+    )
+    assert client.post("/api/runs/x/rerank", json={"kappa": -1}).status_code == 422
+    assert (
+        client.post("/api/runs/x/recheck-novelty", json={"mode": "everything"}).status_code == 422
+    )
+    assert client.get("/api/runs/a..b").status_code == 404
+
+
+def test_identification_store_is_bounded() -> None:
+    from affinitylens.discovery.targets import Target
+
+    t = Target(key="k", disease="d", name="n", organism="o", accession="A", sequence="M" * 50)
+    service._ident.clear()
+    for i in range(260):
+        service.remember(f"id{i}", t)
+    assert len(service._ident) == 200 and "id259" in service._ident and "id0" not in service._ident

@@ -5,7 +5,10 @@ Run: uvicorn affinitylens.api.app:app --port 8800
 
 from __future__ import annotations
 
+import contextlib
 import io
+import re
+import threading
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException
@@ -18,9 +21,16 @@ from affinitylens.discovery import pipeline, rank
 from affinitylens.discovery.sources import ROOT
 
 
+def _prewarm() -> None:
+    """Build the cached view of every run in the background so the first page load is quick."""
+    with contextlib.suppress(Exception):  # a failed warm-up must never stop the server
+        service.all_entries()
+
+
 @asynccontextmanager
 async def _lifespan(_app: FastAPI):
     service.recover()  # a search left running by a previous process is not running any more
+    threading.Thread(target=_prewarm, daemon=True).start()
     yield
 
 
@@ -33,23 +43,26 @@ class IdentifyIn(BaseModel):
     sequence: str = Field(min_length=1, max_length=20000)
 
 
+KEY = r"^[A-Za-z0-9_]{1,64}$"  # target keys name folders, so they may not contain path characters
+
+
 class RunIn(BaseModel):
-    target_key: str | None = None
-    ident_id: str | None = None
-    k: int = 10
-    kappa: float = 1.0
-    lam: float = 1.0
-    tau: float = 0.4
+    target_key: str | None = Field(default=None, pattern=KEY)
+    ident_id: str | None = Field(default=None, pattern=r"^[a-f0-9]{1,32}$")
+    k: int = Field(default=10, ge=1, le=20)
+    kappa: float = Field(default=1.0, ge=0, le=10)
+    lam: float = Field(default=1.0, ge=0, le=10)
+    tau: float = Field(default=0.4, ge=0, le=1)
 
 
 class RerankIn(BaseModel):
-    k: int | None = None
-    kappa: float | None = None
-    lam: float | None = None
-    tau: float | None = None
-    warn_penalty: float | None = None
-    ad_penalty: float | None = None
-    solver: str | None = None
+    k: int | None = Field(default=None, ge=1, le=20)
+    kappa: float | None = Field(default=None, ge=0, le=10)
+    lam: float | None = Field(default=None, ge=0, le=10)
+    tau: float | None = Field(default=None, ge=0, le=1)
+    warn_penalty: float | None = Field(default=None, ge=0, le=5)
+    ad_penalty: float | None = Field(default=None, ge=0, le=5)
+    solver: str | None = Field(default=None, pattern="^[a-z_]{1,40}$")
 
 
 class RecheckIn(BaseModel):
@@ -58,13 +71,15 @@ class RecheckIn(BaseModel):
 
 
 class PredictIn(BaseModel):
-    target_key: str
+    target_key: str = Field(pattern=KEY)
     smiles: str = Field(max_length=2000)
 
 
 def _run(name: str):
     d = service.RUNS / name
-    if not d.is_dir() or ".." in name or not (d / "run.json").exists():
+    if not re.fullmatch(r"[A-Za-z0-9_.-]{1,100}", name) or ".." in name:
+        raise HTTPException(404, "No such run")
+    if not d.is_dir() or not (d / "run.json").exists():
         raise HTTPException(404, "No such run")
     return d
 

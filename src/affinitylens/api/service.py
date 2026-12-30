@@ -313,7 +313,7 @@ def identify(raw: str) -> dict[str, Any]:
     out: dict[str, Any] = {"how": found.how, "problem": found.problem, "target": None}
     if t is not None:
         tid = uuid.uuid4().hex[:10]
-        _ident[tid] = t
+        remember(tid, t)
         demo = next((d for d in targets.load_demos() if d.key == t.key), None)
         out["target"] = {
             "id": tid, "key": t.key, "name": t.name, "organism": t.organism,
@@ -326,6 +326,13 @@ def identify(raw: str) -> dict[str, Any]:
     else:
         out["support"] = support.assess(None, found.problem)
     return out
+
+
+def remember(tid: str, t: targets.Target, limit: int = 200) -> None:
+    """Keep identified targets for a while, but bounded: the oldest goes first."""
+    _ident[tid] = t
+    while len(_ident) > limit:
+        _ident.pop(next(iter(_ident)))
 
 
 def _support_for(key: str) -> dict[str, Any] | None:

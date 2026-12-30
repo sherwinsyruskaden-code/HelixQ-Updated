@@ -80,3 +80,30 @@ def test_selection_keeps_its_optimisation_record() -> None:
     assert {"nearest_shortlisted_similarity", "nearest_shortlisted_id", "score", "rank"} <= set(
         sel.columns
     )
+
+
+def test_selection_is_reproducible_for_every_solver() -> None:
+    for solver in (
+        "milp_exact",
+        "simulated_annealing",
+        "simulated_annealing_swap",
+        "simulated_quantum_annealing",
+    ):
+        cfg = rank.RankConfig(k=4, solver=solver, milp_seconds=5.0)
+        a, _ = rank.select(_pool(), cfg)
+        b, _ = rank.select(_pool(), cfg)
+        assert a.candidate_id.tolist() == b.candidate_id.tolist(), solver
+
+
+def test_similarity_comes_from_real_fingerprints_and_size_is_met() -> None:
+    from affinitylens.optimize.pool import tanimoto_matrix
+
+    pool = _pool()
+    sim = tanimoto_matrix(pool.smiles.tolist())
+    assert sim.shape == (len(pool), len(pool)) and np.allclose(np.diag(sim), 1.0)
+    assert sim[0, 1] > 0.3 > sim[0, len(SERIES)]  # the series is related, the outsiders are not
+    sel, info = rank.select(pool, rank.RankConfig(k=5, milp_seconds=5.0))
+    assert len(sel) == 5 and sel.candidate_id.is_unique
+    worst = tanimoto_matrix(sel.smiles.tolist())
+    np.fill_diagonal(worst, 0)
+    assert worst.max() < 0.99 and info["k"] == 5
