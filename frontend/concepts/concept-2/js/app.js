@@ -8,7 +8,6 @@ import { candidate } from "./views-candidate.js";
 import { methods } from "./views-methods.js";
 
 const view = $("#view");
-$("#mastDate").textContent = new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
 setTarget(state.target);
 
 function resolve() {
