@@ -8,7 +8,7 @@ const tabsHTML = (id) => `<div class="tabs" role="group" aria-label="Choose a de
 export function home() {
   const sum = (f) => D.targets.reduce((a, t) => a + f(t), 0);
   const nTargets = D.targets.length, nCand = sum((t) => t.candidates.length), nMeas = sum((t) => t.model.n_compounds), nGen = sum((t) => t.stages.find((s) => s.stage.startsWith("Generate")).generated);
-  const heroT = T("covid19_mpro"), hc = heroT.candidates[0];
+  const heroT = T("covid19_mpro"), hc = heroT.candidates[0], ph = D.targets[2].candidates[0];
   const noBeat = D.targets.filter((t) => !t.model.beats_nearest_neighbour).length;
   const s = T("covid19_mpro").structure;
   const html = `
@@ -17,9 +17,7 @@ export function home() {
   <div class="g" style="align-items:start">
     <h1 class="dh split" style="grid-column:1/-1;grid-row:1;font-size:clamp(3.2rem,8.4vw,8.4rem);position:relative;z-index:1;pointer-events:none"><span class="ln">Ten candidates,</span><span class="ln">each with its</span><span class="ln"><em>error bars.</em></span></h1>
     <figure class="fig hero__fig rv" style="--d:3;grid-column:9/-1;grid-row:1/span 3;margin-top:calc(min(8.4vw,8.4rem)*.98);position:relative;z-index:2">
-      <div class="plateframe mol mol--bg" id="heroMol">${molSVG(hc.svg)}</div>
-      <div class="gauge">${strip(heroT, hc, 300)}</div>
-      <figcaption class="fig__cap"><b>Fig. 1</b><span>${hc.id}, rank 1 for ${esc(heroT.disease)} (${esc(heroT.name.replace(/\s*\(.*$/, ""))}). Predicted ${heroT.unit} ${f1(hc.pred)}, 90&nbsp;% interval ${f1(hc.low)} to ${f1(hc.high)}. A computed structure, not a synthesised compound; the dashed line marks the median of the measured actives (${heroT.evidence.median_pact}).</span></figcaption>
+      <div class="plateframe mol mol--bg" id="heroMol">${molSVG(ph.svg)}</div>
     </figure>
     <div style="grid-column:1/7;grid-row:2;margin-top:clamp(18px,2.4vw,40px)" class="rv" data-io>
       <p class="stand drop">AffinityLens takes one target protein and returns up to ten varied, drug-like candidates. Each arrives with a predicted potency, the interval around it, and a plain record of how it got there.</p>
@@ -42,10 +40,10 @@ export function home() {
     <div class="story__text">
       <div class="runhead"><span>From pathogen to molecule</span><span>Scroll</span></div>
       <div class="story__steps">
-        <div data-step class="on"><h2 class="h2">Start with <em>the pathogen.</em></h2><p>${esc(heroT.disease)} is caused by SARS-CoV-2. Its main protease cuts the viral polyprotein into working pieces, which makes it a drug target.</p><small>Virion drawn as a schematic for orientation. Not to scale, not experimental data.</small></div>
-        <div data-step><h2 class="h2">Zoom to <em>one protein.</em></h2><p>The main protease, as measured by X-ray crystallography (PDB ${s.pdb_id}, ${s.resolution}&nbsp;&Aring;). Each line is the backbone of one chain of ${s.n_residues} residues.</p><small>Experimental structure, C-alpha trace.</small></div>
-        <div data-step><h2 class="h2">Find <em>the pocket.</em></h2><p>Blue dots are the ${s.n_pocket_residues} residues lining the site where the crystallised inhibitor ${s.ligand_id} (red) sits. That site is what a candidate has to suit.</p><small>The red ligand belongs to the experiment. It is not a candidate.</small></div>
-        <div data-step><h2 class="h2">End with <em>a molecule.</em></h2><p>${hc.id} is the top-ranked candidate: predicted ${heroT.unit} ${f1(hc.pred)}, 90&nbsp;% interval ${f1(hc.low)} to ${f1(hc.high)}.</p><small>A computed shape (${esc(hc.conformer.method)} conformer) of the isolated molecule, shown apart from the protein. Not docked, not a binding pose.</small></div>
+        <div data-step class="on"><h2 class="h2">Start with <em>a disease.</em></h2><p>Every search begins with the protein that drives it. Here, a virus and the enzyme it needs to copy itself.</p></div>
+        <div data-step><h2 class="h2">Zoom to <em>one protein.</em></h2><p>Its shape is measured in the lab. Each line traces the backbone of one chain of the protein.</p></div>
+        <div data-step><h2 class="h2">Find <em>the pocket.</em></h2><p>Blue dots mark the residues lining the site where a known inhibitor sits, shown in red. That is the site a candidate has to suit.</p></div>
+        <div data-step><h2 class="h2">End with <em>a molecule.</em></h2><p>Candidates are ranked by predicted potency, each with an interval around it. Shown here on its own, not placed in the protein.</p></div>
       </div>
       <ol class="story__marks" aria-label="Story stages">
         <li><button type="button" data-mark class="on">Pathogen</button></li><li><button type="button" data-mark>Protein</button></li><li><button type="button" data-mark>Pocket</button></li><li><button type="button" data-mark>Molecule</button></li>
@@ -91,7 +89,6 @@ export function home() {
     <div style="grid-column:1/6">
       <h2 class="h2 split">A target, <em>drawn from experiment.</em></h2>
       <p class="drop">The plate shows the C-alpha trace of the SARS-CoV-2 main protease as measured by X-ray crystallography (${s.resolution}&nbsp;&Aring; resolution), with the inhibitor that was crystallised in it. Pale dots are the ${s.n_pocket_residues} residues lining that ligand.</p>
-      <p style="color:var(--ink2);font-size:.98rem">This is the target as it was observed. The candidates in this preview are <b>not</b> placed in it: AffinityLens predicts potency from measured chemistry, not from docking.</p>
     </div>
     <figure class="fig rv" style="grid-column:7/-1" data-io>
       <div class="plateframe" id="plate" tabindex="0" role="img" aria-label="Rotatable engraved plate of the C-alpha trace of the main protease with its crystallised ligand"></div>
@@ -124,7 +121,7 @@ export function home() {
 </section>
 
 <section class="sec cta" data-toc="Begin" id="begin">
-  <div class="runhead" style="border-color:var(--paper);color:var(--paper)"><span><b>&sect;&thinsp;7</b>&nbsp; Begin</span><span style="color:#b9b09b">Replay of a real run</span></div>
+  <div class="runhead"><span><b>&sect;&thinsp;7</b>&nbsp; Begin</span><span style="color:#b9b09b">Replay of a real run</span></div>
   <h2 class="h2 split">Choose a target. <em>Watch the notebook write itself.</em></h2>
   <p style="max-width:34em">The discovery page replays a recorded run step by step with the real counts. Open any result to read the whole entry for a candidate.</p>
   <p><a class="btn" href="#/discover">Open the notebook ${arrow}</a></p>

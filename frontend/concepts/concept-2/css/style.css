@@ -82,7 +82,7 @@ img,svg{max-width:100%}
 .h2 em{font-family:var(--f-ital);font-style:italic;font-weight:400;letter-spacing:-.01em;color:var(--red)}
 .h3{font:500 1.5rem/1.15 var(--f-display);font-variation-settings:"opsz" 36,"SOFT" 50,"WONK" 0;letter-spacing:-.015em;margin:0 0 .4em}
 .stand{font:italic 300 clamp(1.25rem,1.9vw,1.7rem)/1.35 var(--f-body);color:var(--ink2);margin:0 0 1em;max-width:34em}
-p{margin:0 0 1em;max-width:38em;hyphens:auto}
+p{margin:0 0 1em;max-width:38em;hyphens:manual;text-wrap:pretty}
 .stand.drop{font-style:normal;font-weight:350;font-size:clamp(1.2rem,1.7vw,1.5rem)}
 /* scroll story: pathogen -> protein -> pocket -> molecule */
 .story{position:relative;height:460vh;margin:0 calc(var(--pad) * -1)}
@@ -229,11 +229,11 @@ p{margin:0 0 1em;max-width:38em;hyphens:auto}
 .limits li::before{content:counter(lim);font:italic 400 2.4rem/.9 var(--f-ital);color:var(--red)}
 .limits li b{display:block;font:600 1.1rem/1.3 var(--f-body);margin-bottom:2px}
 .limits li span{color:var(--ink2)}
-.cta{background:var(--ink);color:var(--paper);margin:clamp(60px,9vw,140px) calc(var(--pad) * -1) 0 -28px;padding:clamp(44px,7vw,100px) var(--pad) clamp(44px,7vw,100px) 28px;max-width:none!important;position:relative;overflow:hidden}
-.cta .h2{color:var(--paper);max-width:12em}
-.cta .btn{background:var(--paper);color:var(--ink);border-color:var(--paper)}
-.cta .btn:hover{color:var(--paper)}
-.cta p{color:#d9d2c0}
+.cta{background:linear-gradient(to bottom,rgba(219,232,242,0),var(--blue-l) 38%);color:var(--ink);margin:clamp(60px,9vw,140px) calc(var(--pad) * -1) 0 -28px;padding:clamp(44px,7vw,100px) var(--pad) clamp(44px,7vw,100px) 28px;max-width:none!important;position:relative;overflow:hidden}
+.cta .h2{color:var(--ink);max-width:14em}
+.cta .btn{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.cta .btn:hover{background:var(--red);border-color:var(--red);color:var(--paper)}
+.cta p{color:var(--ink2)}
 
 /* ---------- discover (notebook) ---------- */
 .nb{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(24px,4vw,64px);margin-top:clamp(20px,3vw,40px)}
@@ -431,3 +431,11 @@ textarea.seq:focus{outline:2px solid var(--red);outline-offset:2px}
 .foot__small{color:var(--mute)}
 @media (max-width:980px){.foot{margin-left:0;padding-left:var(--pad)}.foot__in{grid-template-columns:1fr}}
 .entry .tags .tag{white-space:normal;line-height:1.35}
+
+/* quiet pages: no side notes, pull quotes, figure captions or running-head labels */
+html{hyphens:manual;-webkit-hyphens:manual;overflow-wrap:normal;word-break:normal}
+h1,h2,h3,.dh,.h2,.stand,.entry h3{text-wrap:balance;hyphens:manual}
+.margin,.pull,.fig__cap,.runhead span+span,.preview,.note{display:none!important}
+.story__steps small{display:none}
+.cta .h2 em{display:block}
+.hero__top span+span{display:none}

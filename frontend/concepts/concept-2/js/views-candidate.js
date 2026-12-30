@@ -77,7 +77,7 @@ export function candidate(t, c) {
   ${s ? `<div class="g"><div style="grid-column:1/6"><h2 class="h2 split">The protein, <em>as measured.</em></h2>
       <p>The experimental structure ${s.pdb_id} of the target, with ${esc(s.ligand_id)}, the inhibitor that was crystallised in it. It is shown so that you can see what the target looks like; this candidate has <b>not</b> been placed in it.</p></div>
     <figure class="fig" style="grid-column:7/-1"><div class="plateframe" id="plate" tabindex="0" role="img" aria-label="Rotatable engraved plate of the target protein C-alpha trace"></div><figcaption class="fig__cap"><b>Plate III</b><span>${esc(s.title)}. PDB ${s.pdb_id}, ${esc(s.method.toLowerCase())}, ${s.resolution}&nbsp;&Aring;. Experimental structure of the target with its own known ligand; not a candidate pose.</span></figcaption></figure></div>`
-    : `<div class="g"><div style="grid-column:1/7"><h2 class="h2">No structure in <em>this preview.</em></h2><p>An experimental structure of the target was not exported for ${esc(t.name.replace(/\s*\(.*$/, ""))} in this design preview, so none is shown. The only structure available in the preview is for the SARS-CoV-2 main protease.</p></div></div>`}
+    : `<div class="g"><div style="grid-column:1/7"><h2 class="h2">No structure <em>yet.</em></h2><p>An experimental structure of the target is not available for ${esc(t.name.replace(/\s*\(.*$/, ""))} yet.</p></div></div>`}
 </section>
 
 <section class="sec" data-toc="Limitations" id="limits">

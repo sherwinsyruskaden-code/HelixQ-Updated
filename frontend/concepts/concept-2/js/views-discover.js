@@ -51,8 +51,7 @@ export function discover(key) {
 <section data-toc="Set-up" id="setup">
   <div class="runhead"><span><b>&sect;&thinsp;1</b>&nbsp; Discover</span><span>Laboratory notebook</span></div>
   <div class="g"><div style="grid-column:1/10"><h1 class="dh split" style="font-size:clamp(3rem,7.4vw,7.4rem)"><span class="ln">Open the</span> <span class="ln"><em>notebook.</em></span></h1></div>
-  <div style="grid-column:1/8;margin-top:22px" class="rv" data-io><p class="stand">Choose a target protein. The protocol then writes itself, one numbered step at a time.</p>
-  <p><span class="preview">Replay of a real run</span> &nbsp;<span class="note">This static preview cannot run a new search. It replays a recorded run, with the real counts and the real recorded durations.</span></p></div></div>
+  <div style="grid-column:1/8;margin-top:22px" class="rv" data-io><p class="stand">Choose a target protein. The protocol then writes itself, one numbered step at a time.</p></div></div>
 </section>
 
 <div class="nb" id="nbwrap">
@@ -165,7 +164,7 @@ export function discover(key) {
       custom = c;
       msg.className = "msg ok"; msg.textContent = `Valid sequence: ${nf(c.len)} residues, about ${(c.mass).toFixed(1)} kDa (average residue masses).`;
       $("#facts", root).innerHTML = `<dl class="facts"><dt>Input</dt><dd>Pasted sequence, ${nf(c.len)} residues</dd><dt>Approx. mass</dt><dd>${c.mass.toFixed(1)} kDa</dd><dt>Identification</dt><dd>Not performed in this preview</dd></dl><p class="note" style="margin-top:12px">Identifying the protein and loading its measured chemistry needs the live application. Choose a demonstration target to replay a real run.</p>`;
-      go.disabled = true; gonote.textContent = "A new sequence cannot be run in this static preview.";
+      go.disabled = true; gonote.textContent = "Pick one of the four targets above to run.";
     });
     go.addEventListener("click", () => { if (!custom) run(); });
     setTargetKey(key);
