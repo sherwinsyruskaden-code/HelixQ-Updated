@@ -170,7 +170,13 @@ with tab_info:
     c3.metric("Isoelectric point", pr["pi"])
     c4.metric("UniProt", tg.accession)
     st.markdown("**Amino-acid makeup (%)**")
-    st.bar_chart(pd.Series(pr["groups"]), horizontal=True, height=170)
+    st.markdown(
+        "".join(
+            f'<div class="hx-bar"><span>{g}</span><i style="width:{v * 4}px"></i><span>{v}%</span></div>'
+            for g, v in pr["groups"].items()
+        ),
+        unsafe_allow_html=True,
+    )
     mq_label, mq_kind, mq_text = discovery_ui.model_quality(res.model_metrics)
     st.markdown(
         f"**Measured data and model.** {(res.evidence or {}).get('compounds', 0):,} compounds with measured "

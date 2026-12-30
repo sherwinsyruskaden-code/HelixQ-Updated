@@ -62,6 +62,14 @@ h2,h3,h4,.stMarkdown p,label {{ color:#e2e8f0 !important; }}
 .stMain [data-testid="stWidgetLabel"] p, .stMain [data-testid="stWidgetLabel"] label p {{ color:#cbd5e1 !important; }}
 [data-testid="stStatus"], [data-testid="stExpander"] details, [data-testid="stExpander"] {{ background:rgba(15,23,42,.8) !important; border:1px solid rgba(56,189,248,.2) !important; border-radius:12px; }}
 [data-testid="stStatus"] *, [data-testid="stExpander"] * {{ color:#cbd5e1 !important; }}
+[data-testid="stMetric"] {{ background:rgba(15,23,42,.7); border:1px solid rgba(56,189,248,.15); border-radius:14px; padding:.8rem 1rem; }}
+[data-testid="stMetric"] * {{ color:#e2e8f0 !important; }}
+[data-testid="stMetricLabel"] * {{ color:#94a3b8 !important; }}
+.hx-bar {{ display:flex; align-items:center; gap:.6rem; margin:.25rem 0; font-size:13px; }}
+.hx-bar span:first-child {{ width:6rem; color:#94a3b8; }}
+.hx-bar i {{ display:block; height:10px; border-radius:6px; background:linear-gradient(90deg,{CYAN},{PURPLE}); }}
+.stMain [data-testid="stMetricLabel"], .stMain [data-testid="stMetricLabel"] * {{ color:#94a3b8 !important; opacity:1 !important; }}
+.stMain .hx-bar span {{ color:#94a3b8 !important; }}
 code, pre {{ font-family:'JetBrains Mono',monospace !important; }}
 </style>
 """
