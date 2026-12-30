@@ -441,3 +441,8 @@ h1,h2,h3,.dh,.h2,.stand,.entry h3{text-wrap:balance;hyphens:manual}
 .hero__top span+span{display:none}
 .hero__top,.rail__folio{display:none}
 #siteNav{margin-left:auto}
+
+.pastebox{margin:0 0 6px}
+.paste__h{display:block;font:300 clamp(1.8rem,3vw,2.8rem)/1.05 var(--f-display);font-variation-settings:"opsz" 144,"SOFT" 40;letter-spacing:-.03em;margin:0 0 14px}
+textarea.seq--big{min-height:190px;padding:18px 20px;font-size:15px;background:#fbf8ef;border:2px solid var(--ink);box-shadow:6px 6px 0 var(--red);transition:box-shadow .2s,transform .2s}
+textarea.seq--big:focus{outline:none;box-shadow:8px 8px 0 var(--red);transform:translate(-1px,-1px)}

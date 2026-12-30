@@ -56,14 +56,15 @@ export function discover(key) {
 
 <div class="nb" id="nbwrap">
   <section class="rv" data-io data-toc="Choose a target" id="choose">
-    <p class="k" style="margin-bottom:10px">Step 0 &middot; Choose a target</p>
+    <div class="pastebox">
+      <label class="paste__h" for="seq">Paste a protein sequence</label>
+      <textarea class="seq seq--big" id="seq" rows="6" spellcheck="false" placeholder="&gt;optional FASTA header&#10;MKTAYIAKQRQISFVKSHFSRQ..." aria-describedby="seqmsg"></textarea>
+      <p class="msg" id="seqmsg" role="status"></p>
+    </div>
+    <p class="k" style="margin:30px 0 10px">Or choose a target</p>
     <fieldset style="border:0;padding:0;margin:0"><legend class="sr" style="position:absolute;left:-999px">Demonstration targets</legend>
     <ul class="choice" id="choice">${D.targets.map((t, i) => `<li><label><input type="radio" name="tg" value="${t.key}" ${t.key === key ? "checked" : ""}><span class="l">${"ABCD"[i]}.</span><div><b>${esc(t.name.replace(/\s*\(.*$/, ""))}</b><small>${esc(t.disease)} &middot; UniProt ${t.accession} &middot; ${esc(t.organism.replace(/\s*\(.*$/, "").replace(/ group.*/, ""))}</small></div><span class="c num">${nf(t.model.n_compounds)} cpds</span></label></li>`).join("")}</ul></fieldset>
-    <label class="k" for="seq" style="display:block;margin-bottom:6px">Or paste a protein sequence</label>
-    <textarea class="seq" id="seq" rows="3" spellcheck="false" placeholder="&gt;optional FASTA header&#10;MKTAYIAKQR..." aria-describedby="seqmsg"></textarea>
-    <p class="msg" id="seqmsg" role="status"></p>
-    <p class="k" style="margin:22px 0 10px">Verified target facts</p>
-    <div id="facts"></div>
+    <div id="facts" hidden></div>
     <div class="replay-ctl"><button class="btn" id="go" type="button">Start the replay ${arrow}</button><button class="btn btn--ghost btn--sm" id="skip" type="button" hidden>Write all steps now</button></div>
     <p class="note" id="gonote" style="margin-top:10px"></p>
   </section>
@@ -164,7 +165,7 @@ export function discover(key) {
       custom = c;
       msg.className = "msg ok"; msg.textContent = `Valid sequence: ${nf(c.len)} residues, about ${(c.mass).toFixed(1)} kDa (average residue masses).`;
       $("#facts", root).innerHTML = `<dl class="facts"><dt>Input</dt><dd>Pasted sequence, ${nf(c.len)} residues</dd><dt>Approx. mass</dt><dd>${c.mass.toFixed(1)} kDa</dd><dt>Identification</dt><dd>Not performed in this preview</dd></dl><p class="note" style="margin-top:12px">Identifying the protein and loading its measured chemistry needs the live application. Choose a demonstration target to replay a real run.</p>`;
-      go.disabled = true; gonote.textContent = "Pick one of the four targets above to run.";
+      go.disabled = true; gonote.textContent = "Pick one of the four targets below to run.";
     });
     go.addEventListener("click", () => { if (!custom) run(); });
     setTargetKey(key);
