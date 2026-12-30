@@ -1,5 +1,5 @@
 /* AffinityLens — Concept 2: The Editorial Scientific Experience */
-:root{
+:root{color-scheme:only light;
   --paper:#f3efe4; --paper2:#ebe5d3; --paper3:#e2dac4;
   --ink:#16130f; --ink2:#3d382f; --mute:#7b7364;
   --hair:rgba(22,19,15,.2); --hair2:rgba(22,19,15,.1);

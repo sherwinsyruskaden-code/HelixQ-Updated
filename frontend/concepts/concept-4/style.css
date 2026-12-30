@@ -1,4 +1,4 @@
-:root{
+:root{color-scheme:only light;
   --oat:#f4ecdb;--cream:#fffaf0;--sage:#cbd8b5;--sage-l:#e7edd6;--leaf:#4f8a3a;--leaf-d:#2f5d2a;--ink:#16301f;--ink2:#46594c;
   --coral:#ee6c4d;--coral-d:#b83f24;--apricot:#f8b784;--lilac:#c9bbec;--lilac-d:#5b4a9b;--line:rgba(22,48,31,.14);
   --serif:"Young Serif","Gloock",Georgia,"Times New Roman",serif;--sans:"DM Sans",system-ui,-apple-system,"Segoe UI",sans-serif;--mono:"DM Mono",ui-monospace,Consolas,monospace;
