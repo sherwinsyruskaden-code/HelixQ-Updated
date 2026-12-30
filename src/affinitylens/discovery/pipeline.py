@@ -169,7 +169,12 @@ def run(
     t0 = time.perf_counter()
     say(2, STAGES[2], "running")
     model = targetmodel.load(target.key)
-    if model is None or model.meta.get("n_compounds") != len(data):
+    recorded = (model.meta.get("provenance") or {}).get("data_sha256") if model else None
+    stale = model is not None and (
+        model.meta.get("n_compounds") != len(data)
+        or (recorded is not None and recorded != targetmodel.data_hash(data))
+    )
+    if model is None or stale:
         model = targetmodel.train(data, key=target.key, seed=cfg.seed)
         model.meta["n_compounds"] = len(data)
         targetmodel.save(model, target.key)

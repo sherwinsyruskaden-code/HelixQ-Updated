@@ -31,6 +31,11 @@ def main(keys: list[str]) -> None:
             print(f"{key}: validation changed materially, not overwriting")
             continue
         model.metrics = new
+        if "provenance" not in model.meta and model.meta.get("n_compounds") == len(df):
+            # the checkpoint predates provenance records; they describe the data it matches now
+            model.meta["provenance"] = tm.provenance(
+                df, key=key, seed=model.meta.get("seed", 0), after_training=True
+            )
         tm.save(model, key)
         print(json.dumps({k: new[k] for k in new if "half_width" in k}))
 

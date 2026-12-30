@@ -44,6 +44,57 @@ XGB: dict[str, Any] = dict(  # noqa: C408
 )  # fmt: skip
 
 
+DESCRIPTORS = [
+    "MolWt", "MolLogP", "TPSA", "NumHDonors", "NumHAcceptors", "NumRotatableBonds", "NumRings",
+    "HeavyAtomCount", "FractionCSP3",
+]  # fmt: skip
+VALIDATION = {"folds": 5, "members": 3, "bootstrap": 1000, "grouping": "Bemis-Murcko scaffold"}
+
+
+def data_hash(df: pd.DataFrame) -> str:
+    """Fingerprint of the curated training data (structures and values)."""
+    import hashlib
+
+    h = hashlib.sha256()
+    for k, v in sorted(zip(df.inchikey, df.pact, strict=True)):
+        h.update(f"{k}:{v:.4f}\n".encode())
+    return h.hexdigest()
+
+
+def provenance(
+    df: pd.DataFrame, *, key: str, seed: int, after_training: bool = False
+) -> dict[str, Any]:
+    """What a model was built from, so its validation can be reproduced and audited."""
+    import platform
+    import subprocess
+    from datetime import UTC, datetime
+
+    import rdkit
+    import sklearn
+    import xgboost
+
+    try:
+        commit = subprocess.run(
+            ["git", "rev-parse", "--short", "HEAD"],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            timeout=5,
+        ).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        commit = ""
+    return {
+        "target": key, "seed": seed, "n_compounds": len(df), "data_sha256": data_hash(df),
+        "data_source": "ChEMBL biochemical assays, curated by discovery/curate.py",
+        "features": {"fingerprint": "Morgan count, radius 2", "bits": FP_BITS, "descriptors": DESCRIPTORS},
+        "xgboost_params": dict(XGB), "n_members": 5, "validation": VALIDATION,
+        "versions": {"python": platform.python_version(), "rdkit": rdkit.__version__,
+                     "xgboost": xgboost.__version__, "scikit-learn": sklearn.__version__},
+        "code_commit": commit, "recorded_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "recorded_after_training": after_training,
+    }  # fmt: skip
+
+
 def featurise(smiles: list[str]) -> np.ndarray:
     """Morgan count fingerprint (r=2, 2048) plus nine simple descriptors."""
     gen = rdFingerprintGenerator.GetMorganGenerator(radius=2, fpSize=FP_BITS)
@@ -241,7 +292,8 @@ def train(df: pd.DataFrame, *, key: str, seed: int = 0, validate: bool = True) -
     X, y = featurise(df.smiles.tolist()), df.pact.to_numpy(float)
     model = TargetModel(
         _fit(X, y, 5, seed), df.smiles.tolist(), y, metrics,
-        {"key": key, "seed": seed, "xgboost": dict(XGB), "n_members": 5},
+        {"key": key, "seed": seed, "xgboost": dict(XGB), "n_members": 5,
+         "provenance": provenance(df, key=key, seed=seed)},
     )  # fmt: skip
     return model
 
