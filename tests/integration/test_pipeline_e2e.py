@@ -237,3 +237,34 @@ def test_too_little_data_stops_before_training(world) -> None:
     assert res.stopped_at == pipeline.STAGES[2] and "At least 150" in res.message
     assert res.target_support["tier"] == "insufficient_data"
     assert not Path(world["models"], "tiny").exists()  # no model was trained
+
+
+def test_recheck_retries_failed_lookups_and_never_invents_novelty(
+    result, world, monkeypatch
+) -> None:
+    from affinitylens.api import service
+
+    run = result.save()
+    df = pd.read_csv(run / "all_candidates.csv")
+    checked = df[df.novelty == "potentially_novel"].head(3).index
+    df.loc[checked, "novelty"] = "insufficient_evidence"  # as if PubChem had failed for these
+    df.to_csv(run / "all_candidates.csv", index=False)
+    pool_before = int((df.novelty == "potentially_novel").sum())
+
+    def down(*a, **kw):
+        raise sources.SourceError("down")
+
+    monkeypatch.setattr(novelty.chembl, "molecules_by_inchikeys", down)
+    out = service.recheck_novelty(run, "retry")
+    after = pd.read_csv(run / "all_candidates.csv")
+    assert out["changed"] == 0 and (after.loc[checked, "novelty"] == "insufficient_evidence").all()
+    assert int((after.novelty == "potentially_novel").sum()) == pool_before  # not promoted
+
+    monkeypatch.setattr(novelty.chembl, "molecules_by_inchikeys", _chembl_batch)
+    out = service.recheck_novelty(run, "retry")
+    after = pd.read_csv(run / "all_candidates.csv")
+    assert (after.loc[checked, "novelty"] != "insufficient_evidence").all()
+    assert out["answered"] == 3 and out["shortlist"] == len(pd.read_csv(run / "shortlist.csv"))
+    meta = json.loads((run / "run.json").read_text())
+    st6 = next(s for s in meta["stages"] if s["stage"] == pipeline.STAGES[6])
+    assert st6["counts"].get("insufficient_evidence", 0) == 0

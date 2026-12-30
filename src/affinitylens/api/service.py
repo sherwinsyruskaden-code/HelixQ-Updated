@@ -232,6 +232,80 @@ def rerank(run: Path, params: dict[str, Any]) -> dict[str, Any]:
     }  # fmt: skip
 
 
+def recheck_novelty(
+    run: Path, mode: str = "retry", limit: int = 60, seconds: float = 150.0
+) -> dict[str, Any]:
+    """Look up candidates whose novelty is still open, then re-select the shortlist.
+
+    ``retry`` re-asks only candidates whose lookup failed (``insufficient_evidence``);
+    ``more`` also checks best-scoring candidates that were never sent (``not_checked``).
+    A lookup that fails again stays ``insufficient_evidence``; nothing is ever promoted to novel
+    without a successful search.
+    """
+    from affinitylens.discovery import novelty, pipeline
+
+    meta = _meta(run)
+    key = meta.get("target")
+    data_path = pipeline.DATA / f"{key}.parquet"
+    if not data_path.exists():
+        raise ValueError("The measured data for this target is not available.")
+    df = pd.read_csv(run / "all_candidates.csv")
+    states = ["insufficient_evidence"] + (["not_checked"] if mode == "more" else [])
+    todo = (
+        df[df.novelty.isin(states)]
+        .sort_values("score", ascending=False)
+        .head(max(1, min(limit, 120)))
+    )
+    refs = [
+        novelty.benchmark_reference(),
+        novelty.Reference(
+            "measured compounds for this target (ChEMBL)", set(pd.read_parquet(data_path).inchikey)
+        ),
+    ]
+    rows = [(r.inchikey, r.smiles) for r in todo.itertuples()]
+    res = novelty.classify_many(rows, refs, online=True, deadline=time.monotonic() + seconds)
+    changed = 0
+    for i, r in zip(todo.index, res, strict=False):
+        before = df.at[i, "novelty"]
+        for col, val in r.items():
+            if col not in df.columns:
+                df[col] = None
+            df[col] = df[col].astype(object)
+            df.at[i, col] = str(val) if isinstance(val, (list, dict)) else val
+        changed += before != r["novelty"]
+    pool = df[df.novelty == "potentially_novel"].copy()
+    pool["warnings"] = pool["warnings"].apply(
+        lambda v: ast.literal_eval(v) if isinstance(v, str) else []
+    )
+    pool["n_warnings"] = pool["n_warnings"].fillna(0)
+    cfg = rank.RankConfig(**(meta.get("config", {}).get("rank") or {}))
+    sel, info = rank.select(pool, cfg)
+    unit = "p" + (meta.get("evidence") or {}).get("measurement", "Activity")
+    floor = meta.get("selection", {}).get("floor", float(df.pred.median()))
+    sel["why"] = [rank.explain(r, floor, unit) for _, r in sel.iterrows()]
+    counts = df.novelty.value_counts().to_dict()
+    n_checked = int((df.novelty != "not_checked").sum())
+    for st in meta["stages"]:
+        if st["stage"] == pipeline.STAGES[6]:
+            st.update(
+                counts=counts, checked=n_checked, not_checked=int(counts.get("not_checked", 0)),
+                detail=f"{n_checked} of {len(df)} candidates checked: "
+                + ", ".join(f"{v} {k}" for k, v in counts.items()),
+            )  # fmt: skip
+        if st["stage"] == pipeline.STAGES[7]:
+            st["detail"] = f"{len(sel)} candidates selected from {len(pool)} potentially novel ones"
+    meta["selection"] = info | {"floor": floor}
+    df.to_csv(run / "all_candidates.csv", index=False)
+    sel.to_csv(run / "shortlist.csv", index=False)
+    (run / "run.json").write_text(json.dumps(meta, indent=1, default=str))
+    for f in run.glob("ui_entry*.json"):
+        f.unlink()
+    return {
+        "asked": len(rows), "answered": len(res), "changed": int(changed),
+        "counts": counts, "pool": len(pool), "shortlist": len(sel),
+    }  # fmt: skip
+
+
 # ---------------------------------------------------------------- identify and predict
 def identify(raw: str) -> dict[str, Any]:
     found = resolve.identify(raw)

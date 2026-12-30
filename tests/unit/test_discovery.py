@@ -305,3 +305,21 @@ def test_domain_aware_intervals_use_their_own_width_and_old_models_fall_back() -
         "conformal_half_width_90_out_of_domain": 1.6,
     }
     assert list(m.half_widths(np.array([True, False]))) == [0.8, 1.6]
+
+
+def test_novelty_order_reserves_a_share_for_brics(monkeypatch) -> None:
+    import pandas as pd
+
+    from affinitylens.discovery import pipeline
+
+    smi = ["C" * i + "O" for i in range(1, 41)] + ["c1ccccc1" + "C" * i + "N" for i in range(1, 41)]
+    cand = pd.DataFrame(
+        {"smiles": smi, "method": ["analogue: x"] * 40 + ["BRICS recombination"] * 40}
+    )
+    monkeypatch.setattr(pipeline, "_diverse_head", lambda c, n, **kw: c.head(n))
+    order = pipeline._mixed_head(cand, 20, 0.2)
+    share = order.method.str.startswith("BRICS").mean()
+    assert len(order) == 20 and 0.1 <= share <= 0.3
+    assert order.index.is_unique  # original row labels are kept for the join
+    none = pipeline._mixed_head(cand[cand.method.str.startswith("analogue")], 10, 0.2)
+    assert len(none) == 10

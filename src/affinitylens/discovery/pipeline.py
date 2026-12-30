@@ -40,6 +40,7 @@ class DiscoveryConfig:
     novelty_pool: int = 60  # first batch size and step
     novelty_target: int = 80  # stop once this many potentially novel candidates are confirmed
     novelty_max: int = 240  # never send more than this many compounds to the databases
+    brics_share: float = 0.2  # share of the novelty-search order reserved for BRICS recombinants
     novelty_seconds: float = 1200.0  # time budget for the whole staged check
     online_novelty: bool = True
     potency_floor: float | None = None  # default: median pActivity of the known actives
@@ -99,6 +100,31 @@ def _diverse_head(cand: pd.DataFrame, n: int, max_sim: float = 0.6) -> pd.DataFr
         if all(DataStructs.TanimotoSimilarity(fps[i], fps[j]) <= max_sim for j in picked):
             picked.append(i)
     return cand.iloc[picked]
+
+
+def _mixed_head(cand: pd.DataFrame, n: int, brics_share: float) -> pd.DataFrame:
+    """Order for the novelty search: best candidates of each family, BRICS reserved a share.
+
+    BRICS recombinants are structurally further from the measured compounds, so the ranking
+    penalises them and a pure score order never sends them to the databases (the review in
+    ``scripts/review_generation.py`` found 0 to 11 BRICS candidates searched per run). They are
+    still ranked on the same score afterwards; this only gives them a chance to be checked.
+    """
+    is_b = cand.method.astype(str).str.upper().str.startswith("BRICS")
+    nb = round(n * brics_share) if is_b.any() else 0
+    a = _diverse_head(cand[~is_b], n - nb)
+    b = _diverse_head(cand[is_b], nb) if nb else cand.iloc[0:0]
+    out, ia, ib = [], 0, 0
+    every = max(1, round(1 / brics_share)) if len(b) else 0
+    while ia < len(a) or ib < len(b):
+        pick_b = ib < len(b) and ((every and (len(out) + 1) % every == 0) or ia >= len(a))
+        if pick_b:
+            out.append(b.iloc[ib])
+            ib += 1
+        else:
+            out.append(a.iloc[ia])
+            ia += 1
+    return pd.DataFrame(out) if out else cand.iloc[0:0]
 
 
 def run(
@@ -245,7 +271,7 @@ def run(
         novelty.Reference("measured compounds for this target (ChEMBL)", known_keys),
     ]
     cand = ok[ok.pred >= floor].sort_values("score", ascending=False)
-    order = _diverse_head(cand, cfg.novelty_max)
+    order = _mixed_head(cand, cfg.novelty_max, cfg.brics_share)
     health = novelty.Health()
     deadline = time.monotonic() + cfg.novelty_seconds
     parts: list[pd.DataFrame] = []

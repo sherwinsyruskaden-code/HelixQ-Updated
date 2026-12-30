@@ -52,6 +52,11 @@ class RerankIn(BaseModel):
     solver: str | None = None
 
 
+class RecheckIn(BaseModel):
+    mode: str = Field(default="retry", pattern="^(retry|more)$")
+    limit: int = Field(default=60, ge=1, le=120)
+
+
 class PredictIn(BaseModel):
     target_key: str
     smiles: str = Field(max_length=2000)
@@ -134,6 +139,14 @@ def cancel(job_id: str) -> dict:
     if j is None:
         raise HTTPException(409, "That search is not running.")
     return j
+
+
+@app.post("/api/runs/{name}/recheck-novelty")
+def recheck(name: str, body: RecheckIn) -> dict:
+    try:
+        return service.recheck_novelty(_run(name), body.mode, body.limit)
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
 
 
 @app.post("/api/runs/{name}/rerank")

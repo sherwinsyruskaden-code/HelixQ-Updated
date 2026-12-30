@@ -1,6 +1,6 @@
 import { D, T, f1, f2, nf, esc, molSVG, dumbbell, dumbbellLegend, strip, validationChart, NOVELTY } from "./charts.js";
 import { state, saveSel, setTarget, $, $$, arrow, download } from "./core.js";
-import { api } from "./live.js";
+import { api, reloadData } from "./live.js";
 import { fitMols } from "./core.js";
 
 const csvCell = (v) => { const s = Array.isArray(v) ? v.join("; ") : String(v ?? ""); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
@@ -36,6 +36,7 @@ export function results(t) {
     <aside class="margin rv" data-io style="grid-column:10/-1;align-self:end"><p><span class="n">1</span><b>Model quality.</b> Spearman ${f2(m.spearman)} [${f2(m.spearman_ci[0])}, ${f2(m.spearman_ci[1])}], RMSE ${f2(m.rmse)}. ${m.beats_nearest_neighbour ? "Better than" : "Not better than"} a nearest-neighbour baseline (RMSE ${f2(m.rmse_nearest_neighbour_baseline)}).</p><p><span class="n">2</span>Estimates are for binding strength against this one protein. They are not evidence of efficacy.</p></aside>
   </div>
   <p class="msg ${t.support.tier === 'validated' ? 'ok' : 'bad'}" style="margin-top:22px"><b>${esc(t.support.label)}.</b> ${esc(t.support.summary)} ${t.support.checks.filter((c) => c.warn).map((c) => esc(c.detail)).join(" ")}</p>
+  ${coverage(t)}
   <div class="exportbar rv" data-io style="margin-top:22px"><button class="btn btn--sm" id="expCsv" type="button">Download CSV</button><button class="btn btn--sm btn--ghost" id="expJson" type="button">Download JSON</button></div>
 </section>
 
@@ -80,6 +81,24 @@ export function results(t) {
 
   function mount(root) {
     $$(".tabs button", root).forEach((b) => b.addEventListener("click", () => { location.hash = `#/results/${b.dataset.k}`; }));
+    for (const b of $$(".recheck", root)) {
+      b.addEventListener("click", async () => {
+        const msg = $("#covMsg", root), all = $$(".recheck", root);
+        all.forEach((x) => { x.disabled = true; });
+        msg.className = "msg";
+        msg.textContent = "Searching ChEMBL and PubChem. This can take a couple of minutes.";
+        try {
+          const r = await api(`/api/runs/${t.run}/recheck-novelty`, { mode: b.dataset.mode, limit: 60 });
+          msg.textContent = `Asked about ${r.asked}, answered ${r.answered}, ${r.changed} changed. Reloading.`;
+          await reloadData();
+          location.reload();
+        } catch (e) {
+          msg.className = "msg bad";
+          msg.textContent = e.message;
+          all.forEach((x) => { x.disabled = false; });
+        }
+      });
+    }
     $("#expCsv", root).addEventListener("click", () => exportData(t, "csv"));
     $("#expJson", root).addEventListener("click", () => exportData(t, "json"));
     const mine = () => t.candidates.map((c) => c.id).filter((id) => state.sel.has(id));
@@ -144,4 +163,17 @@ export function compare(t, ids) {
   <p style="margin-top:30px"><a class="btn btn--ghost" href="#/results/${t.key}">Back to the results</a> &nbsp; <button class="btn btn--sm" id="expSel" type="button">Download these ${list.length} as CSV</button></p>
 </section>`;
   return { title: "Side by side", html, folio: "Plate spread", mount: (root) => { $("#expSel", root).addEventListener("click", () => exportData(t, "csv", list)); return () => {}; } };
+}
+
+/** What the novelty search covered, and the buttons to finish it. */
+function coverage(t) {
+  const st = (t.stages || []).find((x) => /novelty/i.test(x.stage));
+  if (!st || !st.counts) return "";
+  if (st.checked == null) return `<p class="hint" style="margin-top:22px"><b>Novelty search coverage.</b> This run was made before coverage was recorded. Run discovery again to see how many candidates were searched.</p>`;
+  const n = (k) => st.counts[k] || 0, unchecked = st.not_checked || 0, failed = n("insufficient_evidence");
+  const known = n("known_drug") + n("exact_known") + n("equivalent_known");
+  return `<div class="reli" style="margin-top:22px"><p><b>Novelty search coverage.</b> ${st.checked} of ${st.checked + unchecked} generated candidates were searched in ChEMBL and PubChem: ${n("potentially_novel")} not found, ${known} already known, ${failed} could not be searched because a database did not answer. ${unchecked} were never sent and are not treated as novel.</p>
+    <p class="hint">Not being found is weaker than being new: the databases cover only part of chemical space, and a structure can be absent yet obvious to a chemist.</p>
+    <p>${failed ? `<button class="btn btn--sm recheck" data-mode="retry" type="button">Retry ${failed} failed lookups</button> ` : ""}${unchecked ? `<button class="btn btn--sm btn--ghost recheck" data-mode="more" type="button">Search 60 more candidates</button>` : ""}</p>
+    <p class="msg" id="covMsg" role="status"></p></div>`;
 }
