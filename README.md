@@ -22,6 +22,16 @@ varied candidates with 2D and 3D views, comparison and export. Models are labell
 exploratory by a written rule. Nothing is docked and 3D shapes are not binding poses.
 Details, limits and results: [docs/DISCOVERY.md](docs/DISCOVERY.md).
 
+**Run the app** (API plus the editorial front end):
+
+```bash
+uvicorn affinitylens.api.app:app --port 8800   # then open http://127.0.0.1:8800/
+```
+
+Live searches with progress, protein identification from a pasted sequence, the QUBO shortlist
+optimiser with adjustable weights, single-molecule prediction, CSV/JSON export and the recorded
+benchmark tables are served from `src/affinitylens/api`; interactive docs at `/api/docs`.
+
 ## Headline findings (test folds, one seed; intervals are entity-bootstrap 95 % CIs)
 
 Full tables, contrasts and caveats: [docs/FINAL_RESULTS.md](docs/FINAL_RESULTS.md).
