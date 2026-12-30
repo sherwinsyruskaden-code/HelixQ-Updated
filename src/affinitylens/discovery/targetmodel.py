@@ -267,9 +267,11 @@ class TargetModel:
         mu, sd = _predict(self.members, featurise(smiles))
         if self._fps is None:
             self._fps = bit_fps(self.train_smiles)
-        sims = np.array(
-            [max(DataStructs.BulkTanimotoSimilarity(f, self._fps)) for f in bit_fps(smiles)]
-        )
+        all_sims = [
+            np.asarray(DataStructs.BulkTanimotoSimilarity(f, self._fps)) for f in bit_fps(smiles)
+        ]
+        idx = np.array([int(a.argmax()) for a in all_sims])
+        sims = np.array([float(a.max()) for a in all_sims])
         inside = sims >= AD_MIN_SIMILARITY
         hw = self.half_widths(inside)
         return pd.DataFrame(
@@ -277,6 +279,8 @@ class TargetModel:
                 "smiles": smiles, "pred": mu, "spread": sd,
                 "low": mu - hw, "high": mu + hw, "half_width": hw,
                 "nearest_training_similarity": sims,
+                "nearest_measured_smiles": [self.train_smiles[i] for i in idx],
+                "nearest_measured_pact": self.train_pact[idx],
                 "in_domain": inside,
             }
         )  # fmt: skip

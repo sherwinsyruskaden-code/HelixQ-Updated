@@ -65,3 +65,14 @@ def test_same_seed_gives_the_same_predictions() -> None:
         m.metrics.update(conformal_half_width_90=1.0)
     s = df.smiles.tolist()[:5]
     assert np.allclose(a.predict(s).pred, b.predict(s).pred)
+
+
+def test_predict_reports_the_closest_measured_compound() -> None:
+    df = _df()
+    m = tm.train(df, key="t", seed=2, validate=False)
+    m.metrics.update(conformal_half_width_90=1.0)
+    first = df.iloc[0]
+    p = m.predict([first.smiles]).iloc[0]
+    assert p.nearest_measured_smiles == first.smiles  # a training compound is its own neighbour
+    assert p.nearest_training_similarity == 1.0
+    assert abs(p.nearest_measured_pact - first.pact) < 1e-9

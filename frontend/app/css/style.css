@@ -480,3 +480,9 @@ textarea.seq--big:focus{outline:none;box-shadow:8px 8px 0 var(--red);transform:t
 .checks li{padding:3px 0;border-top:1px solid var(--hair)}
 
 .sl .hint{display:block;grid-column:1/-1;font:400 12.5px/1.45 var(--f-ui);color:var(--mute);margin-top:4px}
+
+.reli{margin-top:18px;padding:14px 16px;border-left:3px solid var(--accent,#2f6f5e);background:rgba(0,0,0,.025)}
+.reli--out{border-left-color:#b4691f}
+.reli p{margin:0 0 8px}
+.nm{display:flex;gap:14px;align-items:center;margin-top:10px}
+.nm__fig{flex:0 0 120px;height:90px}

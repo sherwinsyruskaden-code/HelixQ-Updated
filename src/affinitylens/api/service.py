@@ -36,7 +36,7 @@ METRIC_KEYS = (
     "conformal_half_width_90_in_domain", "conformal_half_width_90_out_of_domain", "n_compounds", "spearman", "spearman_ci", "rmse", "rmse_ci", "rmse_train_mean_baseline",
     "rmse_nearest_neighbour_baseline", "beats_nearest_neighbour", "status",
 )  # fmt: skip
-ENTRY_VERSION = 4  # bump when the shape of entry() changes so stale caches are ignored
+ENTRY_VERSION = 5  # bump when the shape of entry() changes so stale caches are ignored
 _lock = threading.Lock()
 _save_lock = threading.Lock()
 _conf_cache: dict[str, dict | None] = {}
@@ -99,8 +99,34 @@ def _listy(v: Any) -> list:
     return []
 
 
+def with_neighbours(df: pd.DataFrame, key: str) -> pd.DataFrame:
+    """Older runs did not store each candidate's closest measured compound; look it up."""
+    if "nearest_measured_smiles" in df.columns or df.empty:
+        return df
+    model = targetmodel.load(key)
+    if model is None:
+        return df
+    p = model.predict(df.smiles.tolist())
+    return df.assign(
+        nearest_measured_smiles=p.nearest_measured_smiles.to_numpy(),
+        nearest_measured_pact=p.nearest_measured_pact.to_numpy(),
+    )
+
+
+def _measured(row: pd.Series) -> dict[str, Any] | None:
+    smi = row.get("nearest_measured_smiles")
+    if not isinstance(smi, str) or not smi:
+        return None
+    return {
+        "smiles": smi, "pact": _num(row, "nearest_measured_pact"),
+        "similarity": _num(row, "nearest_training_similarity"),
+        "svg": chem.depiction_svg(smi, (240, 180)),
+    }  # fmt: skip
+
+
 def candidate(row: pd.Series) -> dict[str, Any]:
     return {
+        "half_width": _num(row, "half_width"), "nearest_measured": _measured(row),
         "novelty_evidence": _listy(row.get("novelty_evidence")),
         "novelty_checked": _listy(row.get("novelty_checked")),
         "novelty_not_checked": _listy(row.get("novelty_not_checked")),
@@ -137,7 +163,7 @@ def entry(run: Path) -> dict[str, Any]:
     meta, t = _meta(run), target_for(run)
     if t is None:
         raise KeyError(run.name)
-    sl = pd.read_csv(run / "shortlist.csv")
+    sl = with_neighbours(pd.read_csv(run / "shortlist.csv"), t.key)
     metrics_file = ROOT / "runs" / "targets" / t.key / "metrics.json"
     m = meta.get("model_metrics") or (
         json.loads(metrics_file.read_text()) if metrics_file.exists() else {}
@@ -197,6 +223,7 @@ def rerank(run: Path, params: dict[str, Any]) -> dict[str, Any]:
     sel, info = rank.select(pool, cfg)
     floor = meta.get("selection", {}).get("floor", float(df.pred.median()))
     unit = "p" + (meta.get("evidence") or {}).get("measurement", "Activity")
+    sel = with_neighbours(sel, meta.get("target") or run.name.rsplit("-", 2)[0])
     sel["why"] = [rank.explain(r, floor, unit) for _, r in sel.iterrows()]
     return {
         "config": cfg.as_dict(), "pool": len(pool), "solver": info.get("solver"),
@@ -227,6 +254,12 @@ def identify(raw: str) -> dict[str, Any]:
     return out
 
 
+def _support_for(key: str) -> dict[str, Any] | None:
+    r = newest_run(key)
+    t = target_for(r) if r else next((d for d in targets.load_demos() if d.key == key), None)
+    return support.assess(t) if t else None
+
+
 def predict(target_key: str, smiles: str) -> dict[str, Any]:
     from rdkit import Chem
 
@@ -244,7 +277,8 @@ def predict(target_key: str, smiles: str) -> dict[str, Any]:
         "smiles": canon, "pred": round(float(p.pred), 2), "low": round(float(p.low), 2),
         "high": round(float(p.high), 2), "spread": round(float(p.spread), 3),
         "nearest_training_similarity": round(float(p.nearest_training_similarity), 2),
-        "in_domain": bool(p.in_domain), "feasibility": chk.get("feasibility"),
+        "half_width": round(float(p.half_width), 2), "support": _support_for(target_key),
+        "nearest_measured": _measured(p), "in_domain": bool(p.in_domain), "feasibility": chk.get("feasibility"),
         "warnings": list(chk.get("warnings") or []), "qed": _num(pd.Series(chk), "qed"),
         "sa": _num(pd.Series(chk), "sa_score"), "mw": _num(pd.Series(chk), "mol_weight", 0),
         "svg": chem.depiction_svg(canon, (360, 260)), "conformer": viewer.build_molecule(canon, n_confs=3),

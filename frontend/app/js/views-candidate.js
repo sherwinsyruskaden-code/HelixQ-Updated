@@ -1,6 +1,7 @@
 import { D, T, f1, f2, nf, esc, molSVG, drawMol, dumbbell, dumbbellLegend, strip, NOVELTY } from "./charts.js";
 import { state, $, $$, reduce, arrow, download, fitMols } from "./core.js";
 import { mountPlate } from "./plate.js";
+import { reliability } from "./reliability.js";
 
 export function candidate(t, c) {
   const i = t.candidates.indexOf(c), prev = t.candidates[i - 1], next = t.candidates[i + 1];
@@ -45,7 +46,8 @@ export function candidate(t, c) {
     <div style="grid-column:1/6"><h2 class="h2 split">${f1(c.pred)} <em>give or take</em> ${f1((c.high - c.low) / 2)}.</h2>
       <p>The model estimates a ${t.unit} of ${f1(c.pred)}. With 90&nbsp;% probability under the model the value lies between ${f1(c.low)} and ${f1(c.high)}. The median measured active for this target is ${t.evidence.median_pact}.</p>
       <p>The model spread exported with this prediction is ${c.spread} log units. The interval shown is the model's 90&nbsp;% prediction interval; the typical validation error for this target is RMSE ${f2(m.rmse)}.</p>
-      <p style="color:var(--ink2)">The nearest compound in the training set has structural similarity ${c.nearest_training_similarity} to this candidate. The farther a candidate is from the measured chemistry, the less the estimate should be trusted.</p></div>
+      <p style="color:var(--ink2)">The nearest compound in the training set has structural similarity ${c.nearest_training_similarity} to this candidate. The farther a candidate is from the measured chemistry, the less the estimate should be trusted.</p>
+      ${reliability(c, t.unit)}</div>
     <figure class="fig rv" data-io style="grid-column:7/-1">${dumbbell(t, t.candidates, { w: 640, rowH: 30 })}${dumbbellLegend}<figcaption class="fig__cap"><b>Fig. 1</b><span>Entry ${c.rank} among the shortlist. All ten estimates and intervals for ${esc(t.name.replace(/\s*\(.*$/, ""))}.</span></figcaption></figure>
   </div>
 </section>
