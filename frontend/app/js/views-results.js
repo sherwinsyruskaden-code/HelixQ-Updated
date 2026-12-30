@@ -29,6 +29,7 @@ export function results(t) {
       <p class="stand rv" data-io style="margin-top:20px">Predicted ${t.unit} for each shortlisted candidate, set against the median of the compounds measured so far (${t.evidence.median_pact}). Every estimate carries its 90&nbsp;% interval.</p></div>
     <aside class="margin rv" data-io style="grid-column:10/-1;align-self:end"><p><span class="n">1</span><b>Model quality.</b> Spearman ${f2(m.spearman)} [${f2(m.spearman_ci[0])}, ${f2(m.spearman_ci[1])}], RMSE ${f2(m.rmse)}. ${m.beats_nearest_neighbour ? "Better than" : "Not better than"} a nearest-neighbour baseline (RMSE ${f2(m.rmse_nearest_neighbour_baseline)}).</p><p><span class="n">2</span>Estimates are for binding strength against this one protein. They are not evidence of efficacy.</p></aside>
   </div>
+  <p class="msg ${t.support.tier === 'validated' ? 'ok' : 'bad'}" style="margin-top:22px"><b>${esc(t.support.label)}.</b> ${esc(t.support.summary)} ${t.support.checks.filter((c) => c.warn).map((c) => esc(c.detail)).join(" ")}</p>
   <div class="exportbar rv" data-io style="margin-top:22px"><button class="btn btn--sm" id="expCsv" type="button">Download CSV</button><button class="btn btn--sm btn--ghost" id="expJson" type="button">Download JSON</button></div>
 </section>
 

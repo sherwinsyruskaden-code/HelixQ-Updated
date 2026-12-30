@@ -13,7 +13,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from affinitylens.discovery import chemcheck, generate, novelty, rank, targetmodel
+from affinitylens.discovery import chemcheck, generate, novelty, rank, support, targetmodel
 from affinitylens.discovery.sources import ROOT
 from affinitylens.discovery.targets import Support, Target, assess_support
 
@@ -46,6 +46,7 @@ class DiscoveryConfig:
 class DiscoveryResult:
     target: Target
     support: Support | None
+    target_support: dict[str, Any] | None
     unit: str
     model_metrics: dict[str, Any] | None
     evidence: dict[str, Any] | None
@@ -67,7 +68,7 @@ class DiscoveryResult:
         self.candidates.to_csv(d / "all_candidates.csv", index=False)
         meta = {
             "target": self.target.key, "accession": self.target.accession,
-            "stages": self.stages, "config": self.config, "selection": self.selection,
+            "target_support": self.target_support, "stages": self.stages, "config": self.config, "selection": self.selection,
             "model_metrics": self.model_metrics, "evidence": self.evidence,
             "stopped_at": self.stopped_at, "message": self.message, "created": self.created,
         }  # fmt: skip
@@ -104,7 +105,7 @@ def run(
     stages: list[dict[str, Any]] = []
     empty = pd.DataFrame()
     res = DiscoveryResult(
-        target, None, "pActivity", None, None, stages, empty, empty, empty, empty, {},
+        target, None, None, "pActivity", None, None, stages, empty, empty, empty, empty, {},
         {"discovery": {k: v for k, v in cfg.__dict__.items() if k != "rank"}, "rank": cfg.rank.as_dict()},
         created=datetime.now(UTC).isoformat(timespec="seconds"),
     )  # fmt: skip
@@ -125,15 +126,18 @@ def run(
         say(i, STAGES[i], "stopped: " + why)
         return res
 
-    # 0. target and support gate
+    # 0. target identity and what the data supports. The Davis/KIBA kinase-panel similarity is kept
+    # only as background; it does not decide anything because discovery does not use that model.
     t0 = time.perf_counter()
     say(0, STAGES[0], "running")
+    res.target_support = support.assess(target)
     try:
         res.support = assess_support(target.sequence)
     except Exception as exc:
         res.support = None
-        log.warning("support gate failed: %s", exc)
-    stage(0, res.support.summary if res.support else "support check unavailable", t0)
+        log.warning("kinase-panel comparison failed: %s", exc)
+    ts = res.target_support
+    stage(0, f"{ts['label']}: {ts['summary']}", t0, tier=ts["tier"])
 
     # 1. measured evidence
     t0 = time.perf_counter()
@@ -166,6 +170,7 @@ def run(
         model.meta["n_compounds"] = len(data)
         targetmodel.save(model, target.key)
     res.model_metrics = model.metrics
+    res.target_support = support.assess(target)  # now that validation has been recorded
     m = model.metrics
     stage(
         2,

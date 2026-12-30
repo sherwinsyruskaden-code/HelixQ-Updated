@@ -9,13 +9,15 @@ const SECTIONS = [
   ["evaluation", "Model evaluation", false],
   ["datasets", "Datasets", false],
   ["uncertainty", "Uncertainty", false],
-  ["benchmarks", "Benchmarks", false],
+  ["validation", "Discovery model validation", false],
+  ["benchmarks", "Davis and KIBA research benchmarks", false],
   ["limits", "Methods and limits", false],
 ];
 
 export function methods(slug) {
   const sel = D.targets[0].stages.find((s) => s.stage.startsWith("Rank")).config;
   const body = {
+    validation: `<div id="dval"><p>Loading the recorded validation.</p></div>`,
     benchmarks: `<div id="bench"><p>Loading the recorded results.</p></div>`,
     qubo: `<p>The final ten are chosen by an optimiser, not by sorting on predicted potency. It maximises the predicted potency of the chosen set and penalises pairs that are structurally similar, so that the shortlist stays varied. The same problem can be written as a QUBO and solved exactly or by annealing.</p>
       <table class="dtable"><tbody><tr><th>Shortlist size k</th><td>${sel.k}</td></tr><tr><th>Potency weight kappa</th><td>${sel.kappa}</td></tr><tr><th>Similarity penalty lambda</th><td>${sel.lam}</td></tr><tr><th>Similarity threshold tau</th><td>${sel.tau}</td></tr><tr><th>Penalty per structural warning</th><td>${sel.warn_penalty}</td></tr><tr><th>Applicability-domain penalty</th><td>${sel.ad_penalty}</td></tr><tr><th>Solver in the recorded runs</th><td>${esc(sel.solver)} (proved optimal in all four runs: ${D.targets.every((t) => t.stages.find((s) => s.stage.startsWith("Rank")).proved_optimal)})</td></tr></tbody></table>`,
@@ -39,11 +41,19 @@ export function methods(slug) {
     title: "Research and methods", html, folio: "Appendix", anchor: slug ? "mx-" + slug : null,
     mount(root) {
       api("/api/benchmarks").then((b) => {
-        const h = $("#bench", root);
-        if (!h) return;
-        const m = b.qubo_meta || {};
-        h.innerHTML = `<p>Test results compare models on pairs the model never saw, split five ways: random pairs, unseen drugs, unseen scaffolds, unseen proteins and both unseen. The optimiser study replays shortlist selection on ${m.n_proteins || 25} proteins with known measurements, using lambda ${m.lam}, tau ${m.tau}.</p>` + b.test_results.map(tbl).join("") + "<h3 style='margin-top:34px'>Shortlist optimiser study</h3>" + b.qubo.map(tbl).join("");
-      }).catch(() => { const h = $("#bench", root); if (h) h.textContent = "The recorded results could not be loaded."; });
+        const dv = $("#dval", root), h = $("#bench", root);
+        if (dv) {
+          const f = (x, n = 2) => (x == null ? "n/a" : (+x).toFixed(n));
+          const ci = (c) => (c ? `[${f(c[0])}, ${f(c[1])}]` : "");
+          dv.innerHTML = `<p>These are the models that produce every shortlist in this application. Each target has its own model, trained only on that protein&rsquo;s measured compounds from ChEMBL. ${esc(b.discovery[0]?.architecture || "")} The protein sequence identifies the target and selects the model; it is not a model input.</p><p>${esc(b.discovery[0]?.validation || "")} Baselines: predicting the training mean, and copying the nearest measured compound. A difference interval below zero means the model has lower error.</p>` +
+            `<div style="overflow-x:auto"><table class="dtable bt"><thead><tr><th scope="col">Target</th><th scope="col">Compounds</th><th scope="col">Assay and unit</th><th scope="col">Spearman [95 % CI]</th><th scope="col">RMSE [95 % CI]</th><th scope="col">Mean baseline RMSE</th><th scope="col">Nearest-compound RMSE</th><th scope="col">Model minus mean [CI]</th><th scope="col">Model minus nearest [CI]</th><th scope="col">Interval width (90 %)</th><th scope="col">Fold coverage</th><th scope="col">Status</th></tr></thead><tbody>${b.discovery.map((r) => `<tr><th scope="row">${esc(r.name)}</th><td>${r.n_compounds}</td><td>${esc(r.assay)}, ${esc(r.unit)}</td><td>${f(r.spearman)} ${ci(r.spearman_ci)}</td><td>${f(r.rmse)} ${ci(r.rmse_ci)}</td><td>${f(r.rmse_mean_baseline)}</td><td>${f(r.rmse_knn_baseline)}</td><td>${ci(r.vs_mean_ci)}</td><td>${ci(r.vs_knn_ci)}</td><td>&plusmn;${f(r.interval_half_width_90)}</td><td>${f(r.interval_coverage_mean)}</td><td>${esc(r.status)}</td></tr>`).join("")}</tbody></table></div>` +
+            `<p style="margin-top:18px">Limits: ${esc(b.discovery[0]?.limits || "")} Interval width is the same for every compound of a target. Fold coverage is the share of held-out compounds inside the interval, averaged over folds; it is reported, not assumed to equal 90 %.</p>`;
+        }
+        if (h) {
+          const m = b.research.qubo_meta || {};
+          h.innerHTML = `<p><b>These are research models on a kinase benchmark. They are not the models that produce the discovery shortlists, and their numbers must not be compared with the table above.</b></p><p>Test results compare models on pairs the model never saw, split five ways: random pairs, unseen drugs, unseen scaffolds, unseen proteins and both unseen. Values are c_rmse for Davis and rmse for KIBA, with entity-bootstrap 95 % intervals. The optimiser study replays shortlist selection on ${m.n_proteins || 25} proteins with known measurements, using lambda ${m.lam}, tau ${m.tau}.</p>` + b.research.test_results.map(tbl).join("") + "<h3 style='margin-top:34px'>Shortlist optimiser study</h3>" + b.research.qubo.map(tbl).join("");
+        }
+      }).catch(() => { for (const id of ["#dval", "#bench"]) { const h = $(id, root); if (h) h.textContent = "The recorded results could not be loaded."; } });
       if (slug && $("#mx-" + slug, root)) $("#mx-" + slug, root).open = true;
       $$("details", root).forEach((d) => d.addEventListener("toggle", () => { /* no-op: native */ }));
       return () => {};

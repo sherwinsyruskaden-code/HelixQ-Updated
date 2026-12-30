@@ -472,3 +472,9 @@ textarea.seq--big:focus{outline:none;box-shadow:8px 8px 0 var(--red);transform:t
 .bt th{width:auto;text-transform:none;letter-spacing:0;font-size:13px;white-space:nowrap}
 .bt thead th{border-top:2px solid var(--ink)}
 .bt td{white-space:nowrap}
+
+.checks{margin:10px 0 0;padding:0;list-style:none;font:400 13px/1.5 var(--f-ui);color:var(--mute)}
+.checks li{padding:3px 0;border-top:1px solid var(--hair)}
+
+.checks{margin:10px 0 0;padding:0;list-style:none;font:400 13px/1.5 var(--f-ui);color:var(--mute)}
+.checks li{padding:3px 0;border-top:1px solid var(--hair)}

@@ -170,7 +170,7 @@ export function discover(key) {
       if (!c.ok) { msg.textContent = c.msg; msg.className = "msg bad"; go.disabled = true; return; }
       custom = c;
       msg.className = "msg ok"; msg.textContent = `Valid sequence: ${nf(c.len)} residues, about ${(c.mass).toFixed(1)} kDa (average residue masses).`;
-      $("#facts", root).innerHTML = `<dl class="facts"><dt>Input</dt><dd>Pasted sequence, ${nf(c.len)} residues</dd><dt>Approx. mass</dt><dd>${c.mass.toFixed(1)} kDa</dd><dt>Identification</dt><dd>Not performed in this preview</dd></dl><p class="note" style="margin-top:12px">Identifying the protein and loading its measured chemistry needs the live application. Choose a demonstration target to replay a real run.</p>`;
+      $("#facts", root).innerHTML = `<dl class="facts"><dt>Input</dt><dd>Pasted sequence, ${nf(c.len)} residues</dd><dt>Approx. mass</dt><dd>${c.mass.toFixed(1)} kDa</dd><dt>Identification</dt><dd>Not done yet</dd></dl><p class="note" style="margin-top:12px">Press Identify the protein to match it to a known target and see what data supports it.</p>`;
       ident.disabled = false; identTarget = null; identOut.innerHTML = ""; go.disabled = true;
       gonote.textContent = "Identify the protein first. It is matched against known proteins with solved structures.";
     });
@@ -182,8 +182,8 @@ export function discover(key) {
         if (!r.target) { identOut.innerHTML = `<p class="msg bad">${esc(r.problem)}</p>`; ident.disabled = false; return; }
         const t = r.target, p = t.profile;
         identTarget = t;
-        identOut.innerHTML = `<div class="idcard"><b>${esc(t.name)}</b><dl class="facts"><dt>Organism</dt><dd>${esc(t.organism)}</dd><dt>UniProt</dt><dd>${esc(t.accession)}${t.chembl ? " &middot; ChEMBL " + esc(t.chembl) : ""}</dd><dt>Sequence</dt><dd>${t.length} residues &middot; ${(p.mass_kda ?? 0).toFixed(1)} kDa</dd><dt>Data</dt><dd>${t.demo ? "Verified demonstration target." : t.has_data ? "Measured compounds already downloaded." : "Measured compounds will be downloaded from ChEMBL first. This can take 20 minutes or more."}</dd></dl><p class="note">${esc(r.how)}</p>${r.problem ? `<p class="msg bad">${esc(r.problem)}</p>` : ""}</div>`;
-        go.disabled = !!r.problem;
+        identOut.innerHTML = `<div class="idcard"><b>${esc(t.name)}</b><dl class="facts"><dt>Organism</dt><dd>${esc(t.organism)}</dd><dt>UniProt</dt><dd>${esc(t.accession)}${t.chembl ? " &middot; ChEMBL " + esc(t.chembl) : ""}</dd><dt>Sequence</dt><dd>${t.length} residues &middot; ${(p.mass_kda ?? 0).toFixed(1)} kDa</dd><dt>Data</dt><dd>${t.demo ? "Verified demonstration target." : t.has_data ? "Measured compounds already downloaded." : "Measured compounds will be downloaded from ChEMBL first. This can take 20 minutes or more."}</dd></dl><p class="msg ${t.support.tier === 'validated' ? 'ok' : 'bad'}"><b>${esc(t.support.label)}.</b> ${esc(t.support.summary)} The sequence only identifies the protein; the model predicts from chemical structure.</p><ul class="checks">${t.support.checks.map((c) => `<li>${c.warn ? "Caution" : c.ok === true ? "Pass" : c.ok === false ? "Fail" : "Pending"}: <b>${esc(c.check)}</b>. ${esc(c.detail)}</li>`).join("")}</ul><p class="note">${esc(r.how)}</p>${r.problem ? `<p class="msg bad">${esc(r.problem)}</p>` : ""}</div>`;
+        go.disabled = !!r.problem || !t.support.can_run;
         gonote.textContent = r.problem ? "" : "Ready. The search runs for real, so it takes several minutes.";
       } catch (e) { identOut.innerHTML = `<p class="msg bad">${esc(e.message)}</p>`; }
       ident.disabled = false;

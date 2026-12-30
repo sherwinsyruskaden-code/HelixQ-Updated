@@ -23,6 +23,7 @@ from affinitylens.discovery import (
     rank,
     resolve,
     structures,
+    support,
     targetmodel,
     targets,
 )  # fmt: skip
@@ -34,6 +35,7 @@ METRIC_KEYS = (
     "n_compounds", "spearman", "spearman_ci", "rmse", "rmse_ci", "rmse_train_mean_baseline",
     "rmse_nearest_neighbour_baseline", "beats_nearest_neighbour", "status",
 )  # fmt: skip
+ENTRY_VERSION = 2  # bump when the shape of entry() changes so stale caches are ignored
 _lock = threading.Lock()
 _conf_cache: dict[str, dict | None] = {}
 _ident: dict[str, targets.Target] = {}
@@ -110,7 +112,7 @@ def _structure(t: targets.Target) -> dict[str, Any] | None:
 
 def entry(run: Path) -> dict[str, Any]:
     """One run in the shape the front end reads."""
-    cache = run / "ui_entry.json"
+    cache = run / f"ui_entry.v{ENTRY_VERSION}.json"
     if cache.exists():
         return json.loads(cache.read_text())
     meta, t = _meta(run), target_for(run)
@@ -129,6 +131,7 @@ def entry(run: Path) -> dict[str, Any]:
         "stages": meta["stages"], "evidence": ev, "created": meta.get("created", ""),
         "selection": meta.get("selection", {}), "message": meta.get("message", ""),
         "model": {k: m.get(k) for k in METRIC_KEYS},
+        "support": meta.get("target_support") or support.assess(t),
         "unit": "p" + ev.get("measurement", "Activity"),
         "candidates": [candidate(r) for _, r in sl.iterrows()],
     }  # fmt: skip
@@ -198,7 +201,10 @@ def identify(raw: str) -> dict[str, Any]:
             "chembl": t.chembl_target, "demo": demo is not None,
             "has_data": evidence.available(t), "profile": protein.profile(t.sequence),
             "saved_run": (newest_run(t.key).name if newest_run(t.key) else None),
+            "support": support.assess(t),
         }  # fmt: skip
+    else:
+        out["support"] = support.assess(None, found.problem)
     return out
 
 
@@ -352,7 +358,64 @@ def benchmarks() -> dict:
     if (v2 / "qubo_meta.json").exists():
         meta = json.loads((v2 / "qubo_meta.json").read_text(encoding="utf-8"))
     return {
-        "test_results": _md_tables(final / "tables.md"),
-        "qubo": _md_tables(v2 / "qubo_summary.md"),
-        "qubo_meta": meta,
+        "discovery": discovery_validation(),
+        "research": {
+            "note": "Research models on the Davis and KIBA kinase benchmarks. These are not the "
+            "models that produce the discovery shortlists.",
+            "test_results": _md_tables(final / "tables.md"),
+            "qubo": _md_tables(v2 / "qubo_summary.md"),
+            "qubo_meta": meta,
+        },
     }
+
+
+ARCHITECTURE = (
+    "Ensemble of 5 XGBoost regressors on a 2048-bit Morgan count fingerprint (radius 2) plus 9 "
+    "RDKit descriptors. Input is the chemical structure only; the protein sequence is not an input."
+)
+VALIDATION = (
+    "Scaffold-grouped 5-fold cross-validation (a compound's scaffold never appears in both "
+    "training and test folds); intervals are bootstrap 95 % over scaffold groups."
+)
+
+
+def discovery_validation() -> list[dict[str, Any]]:
+    """Recorded validation of every per-target model that discovery can use."""
+    rows = []
+    for d in sorted((ROOT / "runs" / "targets").glob("*/metrics.json")):
+        key = d.parent.name
+        m = json.loads(d.read_text())
+        run = newest_run(key)
+        t = target_for(run) if run else None
+        rep_file = ROOT / "data" / "processed" / "targets" / f"{key}.report.json"
+        rep = json.loads(rep_file.read_text()) if rep_file.exists() else {}
+        cov = m.get("conformal_coverage_by_fold") or []
+        sup = support.assess(t) if t else None
+        rows.append(
+            {
+                "key": key,
+                "name": t.name if t else key,
+                "tier": sup["tier"] if sup else None,
+                "n_compounds": m.get("n_compounds"),
+                "n_scaffold_groups": m.get("n_scaffold_groups"),
+                "assay": rep.get("measurement"),
+                "unit": "p" + str(rep.get("measurement", "Activity")),
+                "architecture": ARCHITECTURE,
+                "validation": VALIDATION,
+                "spearman": m.get("spearman"),
+                "spearman_ci": m.get("spearman_ci"),
+                "rmse": m.get("rmse"),
+                "rmse_ci": m.get("rmse_ci"),
+                "rmse_mean_baseline": m.get("rmse_train_mean_baseline"),
+                "rmse_knn_baseline": m.get("rmse_nearest_neighbour_baseline"),
+                "vs_mean_ci": m.get("model_minus_mean_rmse_ci"),
+                "vs_knn_ci": m.get("model_minus_knn_rmse_ci"),
+                "beats_knn": m.get("beats_nearest_neighbour"),
+                "interval_half_width_90": m.get("conformal_half_width_90"),
+                "interval_coverage_mean": (sum(cov) / len(cov)) if cov else None,
+                "status": m.get("status"),
+                "limits": "Predicts from structure alone; estimates are weaker for compounds "
+                "unlike the training set (nearest-training similarity below 0.35).",
+            }
+        )
+    return rows
