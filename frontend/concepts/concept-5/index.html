@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AffinityLens / Concept 5 / Index</title>
+<meta name="description" content="AffinityLens design concept 5: an experimental, type-driven interface for target-to-candidate drug discovery.">
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Instrument+Sans:wght@400;500;600&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+<script type="importmap">{"imports":{"three":"../shared/vendor/three/three.module.js"}}</script>
+<script src="../shared/data.js"></script>
+</head>
+<body class="route-landing">
+<a class="skip" href="#view">Skip to content</a>
+
+<canvas id="gl" aria-hidden="true"></canvas>
+<div class="grain" aria-hidden="true"></div>
+
+<header class="top">
+  <a class="mark" href="#/" data-cursor="HOME" aria-label="AffinityLens home">AL<span>/5</span></a>
+  <div class="tools">
+    <a href="#/methods" data-cursor="METHODS" class="tool" id="tool-methods">Research and methods</a>
+    <button type="button" class="tool plainbtn" id="plain-toggle" aria-pressed="false" data-cursor="TOGGLE">
+      <span class="dot" aria-hidden="true"></span><span class="lbl">Plain view</span>
+    </button>
+  </div>
+</header>
+
+<nav class="index" id="index" aria-label="Pipeline stages">
+  <ol>
+    <li><a href="#/discover" data-stage="target" data-cursor="01 PICK A TARGET"><i>01</i>Target</a></li>
+    <li><a href="#/discover/generate" data-stage="generate" data-cursor="02 GENERATE"><i>02</i>Generate</a></li>
+    <li><a href="#/discover/filter" data-stage="filter" data-cursor="03 FILTER"><i>03</i>Filter</a></li>
+    <li><a href="#/discover/predict" data-stage="predict" data-cursor="04 PREDICT"><i>04</i>Predict</a></li>
+    <li><a href="#/discover/check" data-stage="check" data-cursor="05 CHECK"><i>05</i>Check</a></li>
+    <li><a href="#/results" data-stage="choose" data-cursor="06 CHOOSE"><i>06</i>Choose</a></li>
+  </ol>
+</nav>
+
+<main id="view" tabindex="-1"></main>
+
+<div id="wipe" aria-hidden="true"><span id="wipe-label"></span></div>
+<div id="cursor" aria-hidden="true"><span class="ring"></span><span class="label"></span></div>
+<div id="bloom2d" aria-hidden="true"></div>
+<div id="drag-ghost" aria-hidden="true"></div>
+<div id="live" class="sr" aria-live="polite"></div>
+
+<noscript><p style="padding:2rem">This prototype needs JavaScript. Data are in ../shared/data.json.</p></noscript>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

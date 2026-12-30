@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AffinityLens — Editorial concept</title>
+<meta name="description" content="AffinityLens, set as a scientific journal: target in, ten candidates out, every number with its interval.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght,SOFT,WONK@0,9..144,100..900,0..100,0..1;1,9..144,100..900,0..100,0..1&family=Instrument+Serif:ital@0;1&family=Instrument+Sans:wght@400..700&family=Newsreader:ital,opsz,wght@0,6..72,200..800;1,6..72,200..800&display=swap">
+<link rel="stylesheet" href="css/style.css">
+<script type="importmap">{"imports":{"three":"../shared/vendor/three/three.module.js"}}</script>
+<script src="../shared/data.js"></script>
+</head>
+<body>
+<a class="skip" href="#view">Skip to the text</a>
+
+<header class="mast" id="mast">
+  <a class="mast__brand" href="#/" aria-label="AffinityLens, index">Affinity<em>Lens</em></a>
+  <p class="mast__run" aria-hidden="true"><span>Design preview</span><span>Concept 2 &middot; Editorial</span><span id="mastDate"></span></p>
+  <button class="mast__menu" id="menuBtn" aria-expanded="false" aria-controls="siteNav">Menu</button>
+  <nav class="mast__nav" id="siteNav" aria-label="Sections of the site">
+    <a href="#/" data-nav="home"><i>I</i>Index</a>
+    <a href="#/discover" data-nav="discover"><i>II</i>Discover</a>
+    <a href="#/results/covid19_mpro" data-nav="results" id="navResults"><i>III</i>Results</a>
+    <a href="#/methods" data-nav="methods"><i>IV</i>Research and methods</a>
+  </nav>
+  <div class="mast__bar" id="readBar" aria-hidden="true"></div>
+</header>
+
+<aside class="rail" id="rail" aria-label="Contents of this page" hidden>
+  <p class="rail__title" id="railTitle">Contents</p>
+  <ol class="rail__list" id="railList"></ol>
+  <p class="rail__folio" id="railFolio"></p>
+</aside>
+
+<main class="page" id="view" tabindex="-1"></main>
+
+<footer class="foot">
+  <div class="foot__in">
+    <p><strong>AffinityLens</strong> &mdash; editorial concept. Every figure in this preview is read from recorded runs on four demonstration targets. Predicted potency is a model estimate with an interval; it is not evidence of efficacy.</p>
+    <p class="foot__small">Structures: RDKit depictions and MMFF94 conformers (computed shapes). Protein plate: experimental structure 6W63 with its own crystallised ligand. Evidence: ChEMBL (CC BY-SA 3.0).</p>
+  </div>
+</footer>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
