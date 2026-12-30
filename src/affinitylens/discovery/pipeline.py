@@ -242,16 +242,20 @@ def run(
     cand = ok[ok.pred >= floor].sort_values("score", ascending=False)
     order = _diverse_head(cand, cfg.novelty_max)
     health = novelty.Health()
+    deadline = time.monotonic() + cfg.novelty_seconds
     parts: list[pd.DataFrame] = []
     n_novel = 0
     for i in range(0, len(order), cfg.novelty_pool):
         batch = order.iloc[i : i + cfg.novelty_pool]
         rows = [(r.inchikey, r.smiles) for r in batch.itertuples()]
-        res_b = novelty.classify_many(rows, refs, online=cfg.online_novelty, health=health)
-        parts.append(pd.DataFrame(res_b, index=batch.index))
+        res_b = novelty.classify_many(
+            rows, refs, online=cfg.online_novelty, health=health, deadline=deadline
+        )
+        if res_b:
+            parts.append(pd.DataFrame(res_b, index=batch.index[: len(res_b)]))
         n_novel += sum(r["novelty"] == "potentially_novel" for r in res_b)
         say(6, STAGES[6], f"{sum(len(p) for p in parts)} compounds checked, {n_novel} not found")
-        if n_novel >= cfg.novelty_target or time.perf_counter() - t0 > cfg.novelty_seconds:
+        if n_novel >= cfg.novelty_target or time.monotonic() > deadline or len(res_b) < len(rows):
             break
     ncol = pd.concat(parts) if parts else pd.DataFrame(index=[], columns=["novelty"])
     ok = ok.join(ncol)

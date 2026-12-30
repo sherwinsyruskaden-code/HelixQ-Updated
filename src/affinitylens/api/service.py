@@ -33,11 +33,12 @@ from affinitylens.ui import chem, viewer
 
 RUNS = pipeline.OUT
 METRIC_KEYS = (
-    "n_compounds", "spearman", "spearman_ci", "rmse", "rmse_ci", "rmse_train_mean_baseline",
+    "conformal_half_width_90_in_domain", "conformal_half_width_90_out_of_domain", "n_compounds", "spearman", "spearman_ci", "rmse", "rmse_ci", "rmse_train_mean_baseline",
     "rmse_nearest_neighbour_baseline", "beats_nearest_neighbour", "status",
 )  # fmt: skip
 ENTRY_VERSION = 4  # bump when the shape of entry() changes so stale caches are ignored
 _lock = threading.Lock()
+_save_lock = threading.Lock()
 _conf_cache: dict[str, dict | None] = {}
 _ident: dict[str, targets.Target] = {}
 
@@ -278,7 +279,10 @@ class Job:
         }  # fmt: skip
 
     def save(self) -> None:
-        jobstore.save(self.public())
+        with (
+            _save_lock
+        ):  # snapshot and write together, so an older snapshot never overwrites a newer
+            jobstore.save(self.public())
 
 
 JOBS: dict[str, Job] = {}
@@ -385,8 +389,8 @@ EXPORT_COLUMNS = [
     "nearest_shortlisted_similarity", "why",
 ]  # fmt: skip
 EXPORT_NOTE = (
-    "Predicted values are model estimates from chemical structure only, with a 90 % interval that "
-    "has the same width for every compound of a target. Novelty means not found in the databases "
+    "Predicted values are model estimates from chemical structure only, with a 90 % interval whose "
+    "width depends only on whether the compound resembles the training set. Novelty means not found in the databases "
     "listed, not new to science. Feasibility and the synthetic accessibility score are not a "
     "synthesis route. Conformers are computed shapes, not binding poses."
 )
@@ -453,6 +457,7 @@ def benchmarks() -> dict:
         meta = json.loads((v2 / "qubo_meta.json").read_text(encoding="utf-8"))
     return {
         "discovery": discovery_validation(),
+        "uncertainty": _md_tables(ROOT / "reports" / "v3" / "uncertainty_discovery.md"),
         "research": {
             "note": "Research models on the Davis and KIBA kinase benchmarks. These are not the "
             "models that produce the discovery shortlists.",
@@ -506,10 +511,20 @@ def discovery_validation() -> list[dict[str, Any]]:
                 "vs_knn_ci": m.get("model_minus_knn_rmse_ci"),
                 "beats_knn": m.get("beats_nearest_neighbour"),
                 "interval_half_width_90": m.get("conformal_half_width_90"),
+                "interval_half_width_in_domain": m.get("conformal_half_width_90_in_domain"),
+                "interval_half_width_out_of_domain": m.get("conformal_half_width_90_out_of_domain"),
+                "share_out_of_domain": m.get("share_out_of_domain"),
                 "interval_coverage_mean": (sum(cov) / len(cov)) if cov else None,
+                "interval_coverage_domain_aware": (
+                    sum(m["conformal_coverage_by_fold_domain_aware"])
+                    / len(m["conformal_coverage_by_fold_domain_aware"])
+                    if m.get("conformal_coverage_by_fold_domain_aware")
+                    else None
+                ),
                 "status": m.get("status"),
                 "limits": "Predicts from structure alone; estimates are weaker for compounds "
-                "unlike the training set (nearest-training similarity below 0.35).",
+                "unlike the training set (nearest-training similarity below 0.35), which get a "
+                "wider interval.",
             }
         )
     return rows

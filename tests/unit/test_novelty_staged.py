@@ -120,3 +120,25 @@ def test_rate_limit_is_waited_out_and_retried(monkeypatch, tmp_path):
     assert 7.0 in sleeps and state["n"] == 2
     sources.get_json("https://example.org/x")  # second call is served from the disk cache
     assert state["n"] == 2
+
+
+def test_deadline_stops_new_lookups_and_leaves_the_rest_unchecked(services) -> None:
+    import time
+
+    out = novelty.classify_many(ROWS, [REF], deadline=time.monotonic() - 1)
+    assert out == []  # nothing started after the deadline; the caller marks these not_checked
+
+
+def test_a_structure_the_server_rejects_does_not_disable_the_service(monkeypatch) -> None:
+    def pub(key, smi):
+        raise sources.SourceError("could not fetch x: HTTP Error 500: PUGREST.ServerError")
+
+    monkeypatch.setattr(
+        novelty.chembl, "molecules_by_inchikeys", lambda keys, **kw: dict.fromkeys(keys)
+    )
+    monkeypatch.setattr(novelty.chembl, "molecule_by_connectivity", lambda b, **kw: [])
+    monkeypatch.setattr(novelty, "_pubchem", pub)
+    health = novelty.Health()
+    out = novelty.classify_many(ROWS * 3, [REF], health=health)
+    assert not health.down("PubChem") and health.failures["PubChem"] == len(ROWS) * 3
+    assert {o["novelty"] for o in out} == {"insufficient_evidence"}  # still honest about it

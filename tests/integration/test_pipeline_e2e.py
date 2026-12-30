@@ -143,8 +143,11 @@ def test_predictions_and_uncertainty_fields(result) -> None:
         c.columns
     )
     assert (c.spread >= 0).all() and (c.low < c.pred).all() and (c.pred < c.high).all()
-    width = (c.high - c.low).to_numpy()
-    assert np.allclose(width, 2 * result.model_metrics["conformal_half_width_90"])
+    m = result.model_metrics
+    assert np.allclose((c.high - c.low) / 2, c.half_width)
+    assert np.allclose(c[c.in_domain].half_width, m["conformal_half_width_90_in_domain"])
+    out = c[~c.in_domain]
+    assert len(out) == 0 or np.allclose(out.half_width, m["conformal_half_width_90_out_of_domain"])
     assert c.nearest_training_similarity.between(0, 1).all()
     assert (c.score <= c.pred + 1e-9).all()  # penalties only ever lower the score
 

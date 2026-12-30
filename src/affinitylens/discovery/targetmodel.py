@@ -3,7 +3,8 @@
 This is a *ligand-based* model: it learns which structures were potent against this one target in
 ChEMBL biochemical assays. It is not the Davis/KIBA model and does not read the protein sequence.
 It is validated with scaffold-grouped cross-validation (a new compound is rarely a close relative of
-a training compound), compared with two baselines, and given a cross-conformal 90 % interval.
+a training compound), compared with two baselines, and given a cross-conformal 90 % interval whose width depends on the applicability domain (nearest-training similarity
+above or below ``AD_MIN_SIMILARITY``); see reports/v3/uncertainty_discovery.md for why.
 
 Status rules (conventions, not derived constants): ``validated`` when the lower 95 % bound of the
 out-of-fold Spearman correlation is at least 0.30 *and* the model beats the train-mean predictor with
@@ -36,6 +37,7 @@ RUNS = ROOT / "runs" / "targets"
 FP_BITS = 2048
 AD_MIN_SIMILARITY = 0.35  # applicability-domain convention: nearest training compound Tanimoto
 SPEARMAN_MIN = 0.30
+MIN_BIN = 30  # fewest residuals needed to give a domain bin its own interval width
 XGB: dict[str, Any] = dict(  # noqa: C408
     n_estimators=250, max_depth=6, learning_rate=0.06, subsample=0.8, colsample_bytree=0.4,
     min_child_weight=2, tree_method="hist", n_jobs=4, verbosity=0,
@@ -116,11 +118,14 @@ def cross_validate(
     oof, knn = np.full(len(y), np.nan), np.full(len(y), np.nan)
     base = np.full(len(y), np.nan)
     fold_id = np.zeros(len(y), int)
+    oof_sim = np.full(len(y), np.nan)
     for f, (tr, te) in enumerate(GroupKFold(folds).split(X, y, groups)):
         mem = _fit(X[tr], y[tr], members, seed)
         oof[te] = _predict(mem, X[te])[0]
         knn[te] = _knn([fps[i] for i in tr], y[tr], [fps[i] for i in te])
         base[te] = y[tr].mean()
+        tr_fps = [fps[i] for i in tr]
+        oof_sim[te] = [max(DataStructs.BulkTanimotoSimilarity(fps[i], tr_fps)) for i in te]
         fold_id[te] = f
         log.info("fold %d/%d done", f + 1, folds)
     uniq, inv = np.unique(groups, return_inverse=True)
@@ -148,12 +153,23 @@ def cross_validate(
     sp_ci = ci(B[:, 3])
     d_mean, d_knn = ci(B[:, 0] - B[:, 1]), ci(B[:, 0] - B[:, 2])
     resid = np.abs(oof - y)
-    q = float(np.quantile(resid, min(1.0, 0.9 * (len(y) + 1) / len(y))))
-    cov = []
+    inside = oof_sim >= AD_MIN_SIMILARITY
+
+    def width(r: np.ndarray, fallback: float | None = None) -> float:
+        if len(r) < MIN_BIN and fallback is not None:
+            return fallback
+        return float(np.quantile(r, min(1.0, 0.9 * (len(r) + 1) / len(r))))
+
+    q = width(resid)
+    q_in, q_out = width(resid[inside], q), width(resid[~inside], q)
+    cov, cov_da = [], []
     for f in range(folds):
-        other = resid[fold_id != f]
-        qf = float(np.quantile(other, min(1.0, 0.9 * (len(other) + 1) / len(other))))
-        cov.append(float((resid[fold_id == f] <= qf).mean()))
+        other, mine = fold_id != f, fold_id == f
+        qf = width(resid[other])
+        cov.append(float((resid[mine] <= qf).mean()))
+        qi = width(resid[other & inside], qf)
+        qo = width(resid[other & ~inside], qf)
+        cov_da.append(float((resid[mine] <= np.where(inside[mine], qi, qo)).mean()))
     validated = bool(sp_ci[0] >= SPEARMAN_MIN and d_mean[1] < 0.0)
     return {
         "n_compounds": len(y),
@@ -165,6 +181,9 @@ def cross_validate(
         "model_minus_mean_rmse_ci": d_mean, "model_minus_knn_rmse_ci": d_knn,
         "beats_nearest_neighbour": bool(d_knn[1] < 0.0),
         "conformal_half_width_90": q, "conformal_coverage_by_fold": cov,
+        "conformal_half_width_90_in_domain": q_in, "conformal_half_width_90_out_of_domain": q_out,
+        "conformal_coverage_by_fold_domain_aware": cov_da,
+        "share_out_of_domain": float((~inside).mean()),
         "status": "validated" if validated else "exploratory",
         "status_rule": f"Spearman lower 95% bound >= {SPEARMAN_MIN} and RMSE better than the "
         "train-mean baseline with a paired interval excluding zero",
@@ -184,6 +203,15 @@ class TargetModel:
     def half_width(self) -> float:
         return float(self.metrics["conformal_half_width_90"])
 
+    def half_widths(self, in_domain: np.ndarray) -> np.ndarray:
+        """Interval half-width per compound: its own for in-domain and out-of-domain compounds.
+
+        Models validated before the domain-aware widths existed only have the single width.
+        """
+        w_in = float(self.metrics.get("conformal_half_width_90_in_domain", self.half_width))
+        w_out = float(self.metrics.get("conformal_half_width_90_out_of_domain", self.half_width))
+        return np.where(in_domain, w_in, w_out)
+
     def predict(self, smiles: list[str]) -> pd.DataFrame:
         mu, sd = _predict(self.members, featurise(smiles))
         if self._fps is None:
@@ -191,12 +219,14 @@ class TargetModel:
         sims = np.array(
             [max(DataStructs.BulkTanimotoSimilarity(f, self._fps)) for f in bit_fps(smiles)]
         )
+        inside = sims >= AD_MIN_SIMILARITY
+        hw = self.half_widths(inside)
         return pd.DataFrame(
             {
                 "smiles": smiles, "pred": mu, "spread": sd,
-                "low": mu - self.half_width, "high": mu + self.half_width,
+                "low": mu - hw, "high": mu + hw, "half_width": hw,
                 "nearest_training_similarity": sims,
-                "in_domain": sims >= AD_MIN_SIMILARITY,
+                "in_domain": inside,
             }
         )  # fmt: skip
 

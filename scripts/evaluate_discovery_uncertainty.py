@@ -181,6 +181,7 @@ def main() -> None:
     result["adopt"] = verdict
     (OUT / "uncertainty_discovery.json").write_text(json.dumps(result, indent=1))
     lines = ["# Discovery-model uncertainty evaluation", "", f"Members per ensemble: {a.members}. Nominal coverage 90 %.", "",
+             "### Pooled over targets, equal weight per target",
              "| variant | coverage | worst fold | width | in-domain | out-of-domain | adopt |", "|---|---|---|---|---|---|---|"]  # fmt: skip
     for n, s in summary.items():
         lines.append(

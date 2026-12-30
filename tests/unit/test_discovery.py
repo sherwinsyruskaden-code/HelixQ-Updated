@@ -291,3 +291,17 @@ def test_identify_rejects_junk_and_short_sequences():
 
     assert resolve.identify("hello world 123").problem
     assert resolve.identify("MKT").problem
+
+
+def test_domain_aware_intervals_use_their_own_width_and_old_models_fall_back() -> None:
+    import numpy as np
+
+    from affinitylens.discovery.targetmodel import TargetModel
+
+    m = TargetModel([], [], np.array([]), {"conformal_half_width_90": 1.0})
+    assert list(m.half_widths(np.array([True, False]))) == [1.0, 1.0]  # validated before the split
+    m.metrics |= {
+        "conformal_half_width_90_in_domain": 0.8,
+        "conformal_half_width_90_out_of_domain": 1.6,
+    }
+    assert list(m.half_widths(np.array([True, False]))) == [0.8, 1.6]

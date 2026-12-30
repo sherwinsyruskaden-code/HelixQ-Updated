@@ -2,6 +2,8 @@
 
 Members per ensemble: 3. Nominal coverage 90 %.
 
+### Pooled over targets, equal weight per target
+
 | variant | coverage | worst fold | width | in-domain | out-of-domain | adopt |
 |---|---|---|---|---|---|---|
 | seedA | 0.909 | 0.890 | 2.85 | 0.916 | 0.676 | baseline |

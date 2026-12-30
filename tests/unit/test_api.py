@@ -51,8 +51,11 @@ def test_benchmarks_tables():
     r = client.get("/api/benchmarks")
     assert r.status_code == 200
     b = r.json()
-    assert set(b) == {"discovery", "research"}
-    for t in b["research"]["test_results"] + b["research"]["qubo"]:
+    assert set(b) == {"discovery", "uncertainty", "research"}
+    assert b["discovery"] and all(
+        r["architecture"] and r["validation"] and r["unit"] for r in b["discovery"]
+    )
+    for t in b["research"]["test_results"] + b["research"]["qubo"] + b["uncertainty"]:
         assert t["header"] and all(len(row) == len(t["header"]) for row in t["rows"])
 
 

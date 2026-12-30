@@ -68,8 +68,9 @@ def test_cancel_stops_a_job_at_its_next_progress_report(monkeypatch) -> None:
         service.start_job(t, pipeline.DiscoveryConfig())
     assert service.cancel_job(job.id)["cancel_requested"]
     gate["go"] = True
-    for _ in range(100):
-        if job.state not in ("queued", "running"):
+    for _ in range(200):
+        stored = jobstore.load(job.id)
+        if stored and stored["state"] not in ("queued", "running"):
             break
         time.sleep(0.05)
     assert job.state == "cancelled" and "Nothing was saved" in job.message and job.run is None

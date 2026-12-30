@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import logging
+import time
 import urllib.parse
 from dataclasses import dataclass, field
 from functools import lru_cache
@@ -78,7 +79,7 @@ def _pubchem(inchikey: str, smiles: str) -> tuple[str, str | None]:
         {"identity_type": "same_connectivity"},
         allow_404=True,
         pause=0.25,
-        retries=2,
+        retries=1,  # a structure PubChem rejects (HTTP 500) is rejected every time
         timeout=30,
     )
     if rec.get("status") != 404:
@@ -101,8 +102,10 @@ class Health:
     def ok(self, service: str) -> None:
         self.streak[service] = 0
 
-    def fail(self, service: str) -> None:
-        self.streak[service] = self.streak.get(service, 0) + 1
+    def fail(self, service: str, *, structure_specific: bool = False) -> None:
+        """Count a failure. A structure the server rejects says nothing about the service itself."""
+        if not structure_specific:
+            self.streak[service] = self.streak.get(service, 0) + 1
         self.failures[service] = self.failures.get(service, 0) + 1
 
     def down(self, service: str) -> bool:
@@ -199,7 +202,7 @@ def classify(
                     equiv.append(f"PubChem {note}")
                 evidence.append({"source": "PubChem", "result": kind, "id": note, "url": url})
             except sources.SourceError as exc:
-                health.fail("PubChem")
+                health.fail("PubChem", structure_specific="HTTP Error 500" in str(exc))
                 failed.append(f"PubChem ({exc})")
                 evidence.append({"source": "PubChem", "result": "error", "error": str(exc)[:160]})
             except (KeyError, json.JSONDecodeError) as exc:  # unexpected reply shape
@@ -237,8 +240,13 @@ def classify_many(
     online: bool = True,
     health: Health | None = None,
     batch: int = 25,
+    deadline: float | None = None,
 ) -> list[dict[str, Any]]:
-    """Classify ``(inchikey, smiles)`` pairs; ChEMBL exact matches are looked up in batches."""
+    """Classify ``(inchikey, smiles)`` pairs; ChEMBL exact matches are looked up in batches.
+
+    With a ``deadline`` (``time.monotonic()`` value) no new compound is started after it; the
+    result is then shorter than ``rows`` and the caller leaves the rest ``not_checked``.
+    """
     health = health or Health()
     hits: dict[str, Any] = {}
     if online:
@@ -252,7 +260,13 @@ def classify_many(
             except sources.SourceError as exc:
                 health.fail("ChEMBL")
                 hits |= dict.fromkeys(keys, exc)
-    return [
-        classify(k, smi, references, online=online, chembl_hit=hits.get(k, _UNSET), health=health)
-        for k, smi in rows
-    ]
+    out: list[dict[str, Any]] = []
+    for k, smi in rows:
+        if deadline is not None and time.monotonic() > deadline:
+            break
+        out.append(
+            classify(
+                k, smi, references, online=online, chembl_hit=hits.get(k, _UNSET), health=health
+            )
+        )
+    return out
