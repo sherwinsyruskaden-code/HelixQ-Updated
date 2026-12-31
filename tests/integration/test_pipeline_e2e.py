@@ -92,6 +92,7 @@ def world(tmp_path_factory):
     mp.setattr(novelty.chembl, "molecule_by_inchikey", lambda k, **kw: _chembl_batch([k])[k])
     mp.setattr(novelty.chembl, "molecule_by_connectivity", lambda b, **kw: [])
     mp.setattr(novelty, "_pubchem", _pubchem)
+    mp.setattr(novelty, "pubchem_exact_batch", lambda keys: {})
     lib = _library()
     assert len(lib) >= 150
     lib.to_parquet(data / f"{KEY}.parquet")

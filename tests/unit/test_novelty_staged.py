@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 import pytest
 
 from affinitylens.discovery import novelty, sources
@@ -142,3 +144,34 @@ def test_a_structure_the_server_rejects_does_not_disable_the_service(monkeypatch
     out = novelty.classify_many(ROWS * 3, [REF], health=health)
     assert not health.down("PubChem") and health.failures["PubChem"] == len(ROWS) * 3
     assert {o["novelty"] for o in out} == {"insufficient_evidence"}  # still honest about it
+
+
+@pytest.mark.pubchem_batch
+def test_pubchem_batch_replaces_the_exact_request_and_keeps_failures_honest(monkeypatch) -> None:
+    calls: list[str] = []
+
+    def fake_fetch(url, params=None, **kw):
+        calls.append(url)
+        if "fastidentity" in url:
+            return {"status": 404, "body": ""}
+        body = {"PropertyTable": {"Properties": [{"CID": 5, "InChIKey": "AAA-X"}]}}
+        return {"status": 200, "body": json.dumps(body)}
+
+    monkeypatch.setattr(novelty.sources, "fetch", fake_fetch)
+    got = novelty.pubchem_exact_batch(["AAA-X", "BBB-X"])
+    assert got == {
+        "AAA-X": "5",
+        "BBB-X": None,
+    }  # a key missing from a good reply is "not in PubChem"
+    assert len(calls) == 1 and "AAA-X,BBB-X" in calls[0]  # one request for both
+    assert novelty._pubchem("AAA-X", "C", "5") == ("exact", "CID 5")  # no further request for a hit
+    assert novelty._pubchem("BBB-X", "C", None) == ("none", None)  # only the connectivity request
+    with pytest.raises(novelty.sources.SourceError):
+        novelty._pubchem("CCC-X", "C", novelty.sources.SourceError("down"))
+
+    def broken(url, params=None, **kw):
+        return {"status": 200, "body": "not json"}
+
+    monkeypatch.setattr(novelty.sources, "fetch", broken)
+    with pytest.raises(novelty.sources.SourceError):
+        novelty.pubchem_exact_batch(["AAA-X"])

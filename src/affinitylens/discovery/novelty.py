@@ -30,6 +30,8 @@ from affinitylens.discovery.chemcheck import connectivity_block, standardise
 
 log = logging.getLogger(__name__)
 PUBCHEM = "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound"
+PUBCHEM_BATCH = 50
+_UNSET: Any = object()
 CLASSES = (
     "known_drug",
     "exact_known",
@@ -64,18 +66,55 @@ def benchmark_reference() -> Reference:
     return Reference("Davis/KIBA benchmark compounds", keys)
 
 
-def _pubchem(inchikey: str, smiles: str) -> tuple[str, str | None]:
-    """('exact'|'connectivity'|'none', note) from PubChem; raises SourceError on failure."""
-    rec = sources.fetch(
-        f"{PUBCHEM}/inchikey/{inchikey}/cids/JSON",
-        allow_404=True,
-        pause=0.25,
-        retries=2,
-        timeout=30,
-    )
-    if rec.get("status") != 404:
-        cids = json.loads(rec["body"])["IdentifierList"]["CID"]
-        return "exact", f"CID {cids[0]}"
+def pubchem_exact_batch(keys: list[str]) -> dict[str, str | None]:
+    """InChIKey to PubChem CID (``None`` when PubChem has no such structure), many per request.
+
+    PubChem answers with the structures it holds and leaves out the rest, so a key missing from a
+    successful reply is a real "not in PubChem"; a failed request raises and nothing is inferred.
+    """
+    out: dict[str, str | None] = {}
+    keys = sorted(set(keys))
+    for i in range(0, len(keys), PUBCHEM_BATCH):
+        part = keys[i : i + PUBCHEM_BATCH]
+        rec = sources.fetch(
+            f"{PUBCHEM}/inchikey/{','.join(part)}/property/InChIKey/JSON",
+            allow_404=True,
+            pause=0.25,
+            retries=2,
+            timeout=60,
+        )
+        found: dict[str, str] = {}
+        if rec.get("status") != 404:
+            try:
+                rows = json.loads(rec["body"])["PropertyTable"]["Properties"]
+                found = {r["InChIKey"]: str(r["CID"]) for r in rows}
+            except (KeyError, TypeError, json.JSONDecodeError) as exc:
+                raise sources.SourceError(f"unreadable PubChem batch reply: {exc}") from exc
+        out |= {k: found.get(k) for k in part}
+    return out
+
+
+def _pubchem(inchikey: str, smiles: str, exact: Any = _UNSET) -> tuple[str, str | None]:
+    """('exact'|'connectivity'|'none', note) from PubChem; raises SourceError on failure.
+
+    ``exact`` may carry the result of ``pubchem_exact_batch`` for this key (a CID, ``None`` or an
+    exception), which replaces the per-compound exact request.
+    """
+    if exact is _UNSET:
+        rec = sources.fetch(
+            f"{PUBCHEM}/inchikey/{inchikey}/cids/JSON",
+            allow_404=True,
+            pause=0.25,
+            retries=2,
+            timeout=30,
+        )
+        if rec.get("status") != 404:
+            cids = json.loads(rec["body"])["IdentifierList"]["CID"]
+            return "exact", f"CID {cids[0]}"
+    elif isinstance(exact, Exception):
+        raise exact
+    elif exact:
+        return "exact", f"CID {exact}"
     rec = sources.fetch(
         f"{PUBCHEM}/fastidentity/smiles/{urllib.parse.quote(smiles, safe='')}/cids/JSON",
         {"identity_type": "same_connectivity"},
@@ -118,7 +157,6 @@ class Health:
         return self.streak.get(service, 0) >= self.LIMIT
 
 
-_UNSET: Any = object()
 CHEMBL_URL = "https://www.ebi.ac.uk/chembl/compound_report_card/"
 PUBCHEM_URL = "https://pubchem.ncbi.nlm.nih.gov/compound/"
 
@@ -130,12 +168,14 @@ def classify(
     *,
     online: bool = True,
     chembl_hit: Any = _UNSET,
+    pubchem_hit: Any = _UNSET,
     health: Health | None = None,
 ) -> dict[str, Any]:
     """Classify one structure and keep the evidence behind the class.
 
     ``chembl_hit`` may carry a batch-lookup result (a molecule dict, ``None`` for no match, or an
-    exception if the batch failed) so the exact ChEMBL check is not repeated per compound.
+    exception if the batch failed) so the exact ChEMBL check is not repeated per compound;
+    ``pubchem_hit`` does the same for the exact PubChem check.
     """
     health = health or Health()
     checked: list[str] = []
@@ -199,7 +239,11 @@ def classify(
         else:
             try:
                 health.current = "PubChem"
-                kind, note = _pubchem(inchikey, smiles)
+                kind, note = (
+                    _pubchem(inchikey, smiles)
+                    if pubchem_hit is _UNSET
+                    else _pubchem(inchikey, smiles, pubchem_hit)
+                )
                 checked.append("PubChem")
                 health.ok("PubChem")
                 cid = (note or "").replace("CID ", "")
@@ -293,6 +337,19 @@ def classify_many(
             except sources.SourceError as exc:
                 health.fail("ChEMBL")
                 hits |= dict.fromkeys(keys, exc)
+    pc: dict[str, Any] = {}
+    if online:
+        for i in range(0, len(rows), PUBCHEM_BATCH * 4):
+            keys = sorted({k for k, _ in rows[i : i + PUBCHEM_BATCH * 4]})
+            if health.down("PubChem"):
+                break
+            try:
+                health.current = "PubChem"
+                pc |= pubchem_exact_batch(keys)
+                health.ok("PubChem")
+            except sources.SourceError as exc:
+                health.fail("PubChem")
+                pc |= dict.fromkeys(keys, exc)
     done = 0
     lock = threading.Lock()
 
@@ -302,7 +359,13 @@ def classify_many(
         if deadline is not None and time.monotonic() > deadline:
             return None
         r = classify(
-            k, smi, references, online=online, chembl_hit=hits.get(k, _UNSET), health=health
+            k,
+            smi,
+            references,
+            online=online,
+            chembl_hit=hits.get(k, _UNSET),
+            **({"pubchem_hit": pc[k]} if k in pc else {}),
+            health=health,
         )
         with lock:
             done += 1
