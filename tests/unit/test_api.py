@@ -8,6 +8,7 @@ from affinitylens.api import service
 
 client = TestClient(api_app.app)
 HAS_RUNS = bool(service.run_dirs())
+HAS_MODELS = any((service.ROOT / "runs" / "targets").glob("*/metrics.json"))
 
 
 def test_health() -> None:
@@ -52,9 +53,12 @@ def test_benchmarks_tables():
     assert r.status_code == 200
     b = r.json()
     assert set(b) == {"discovery", "uncertainty", "research"}
-    assert b["discovery"] and all(
-        r["architecture"] and r["validation"] and r["unit"] for r in b["discovery"]
-    )
+    if HAS_MODELS:  # trained models are git-ignored, so a fresh checkout has no discovery rows
+        assert b["discovery"] and all(
+            r["architecture"] and r["validation"] and r["unit"] for r in b["discovery"]
+        )
+    else:
+        assert b["discovery"] == []
     for t in b["research"]["test_results"] + b["research"]["qubo"] + b["uncertainty"]:
         assert t["header"] and all(len(row) == len(t["header"]) for row in t["rows"])
 
