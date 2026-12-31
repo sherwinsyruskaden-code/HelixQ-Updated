@@ -1,6 +1,7 @@
 // Human review rounds: record what happened when shortlisted compounds were tested, then get the next ten.
 import { esc, f2, molSVG } from "./charts.js";
 import { $, $$ } from "./core.js";
+import { req } from "./panels.js";
 
 const call = async (path, method = "GET", body) => {
   const r = await fetch(path, { method, headers: { "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -62,12 +63,15 @@ export function mountReview(root, t) {
       ${last.note ? `<p class="note">${esc(last.note)}</p>` : ""}
       <table class="dtable rvtable" id="revTable"><colgroup><col style="width:132px"><col><col style="width:150px"><col style="width:140px"><col style="width:26%"></colgroup><thead>${head}</thead><tbody>${last.items.map((i) => rowHTML(i, last.n, doc.unit, true)).join("")}</tbody></table>
       <p style="margin-top:16px"><button class="btn" id="revClose" type="button">Mark round done, get the next ten</button> <span class="note" id="revWhy"></span></p>
+      <p><button class="btn btn--sm btn--ghost revSubmit" data-n="${last.n}" type="button">Send measured values to the measurement store</button> <span class="note">Only numeric values are sent; an active or inactive tick alone is not a measurement.</span></p>
       <p class="msg" id="revMsg" role="status"></p>
       ${prev.map((r) => `<details class="reli" style="margin-top:14px"><summary><b>Round ${r.n}</b> &middot; closed ${esc((r.closed_at || "").slice(0, 10))} &middot; ${r.items.filter((i) => i.status === "tested").length} tested</summary>${r.note ? `<p class="note">${esc(r.note)}</p>` : ""}<table class="dtable rvtable"><colgroup><col style="width:132px"><col><col style="width:150px"><col style="width:140px"><col style="width:26%"></colgroup><thead>${head}</thead><tbody>${r.items.map((i) => rowHTML(i, r.n, doc.unit, false)).join("")}</tbody></table></details>`).join("")}`;
     $$("#revTable tbody tr", out).forEach((tr, k) => fill(tr, last.items[k]));
     $$("details tbody", out).forEach((tb, d) => $$("tr", tb).forEach((tr, k) => fill(tr, prev[d].items[k])));
     bind(last);
     ready(last);
+    $$("details", out).forEach((d, k) => { const r = prev[k]; if (r.items.some((i) => i.measured != null)) d.insertAdjacentHTML("beforeend", `<p><button class="btn btn--sm btn--ghost revSubmit" data-n="${r.n}" type="button">Send measured values to the measurement store</button></p>`); });
+    for (const b of $$(".revSubmit", out)) b.addEventListener("click", async () => { b.disabled = true; try { const r = await req(`/api/runs/${t.run}/review/${b.dataset.n}/submit`, "POST", {}); msg(`Round ${b.dataset.n}: ${r.accepted} stored, ${r.duplicates.length} already stored, ${r.skipped_without_value} without a numeric value. Retrain from the results page when enough are stored.`); } catch (e) { msg(e.message, true); } b.disabled = false; });
   }
 
   const ready = (last) => {

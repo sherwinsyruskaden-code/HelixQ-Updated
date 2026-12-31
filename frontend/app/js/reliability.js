@@ -1,4 +1,5 @@
 import { f1, f2, esc, molSVG } from "./charts.js";
+import { basisBadge } from "./panels.js";
 
 /** Plain statement of how much to trust one prediction, and the closest measured compound. */
 export function reliability(c, unit) {
@@ -18,8 +19,9 @@ export function reliability(c, unit) {
 
 /** Banner shown when the target's model has not passed the validation gate. */
 export function supportBanner(s) {
-  if (!s || s.tier === "validated") return "";
-  return `<p class="msg bad"><b>${esc(s.label)}.</b> ${esc(s.summary)}</p>`;
+  if (!s) return "";
+  if (s.tier === "validated" && s.basis !== "homology_assisted") return `<p class="msg ok">${basisBadge(s)}</p>`;
+  return `<p class="msg bad">${basisBadge(s)} <b>${esc(s.label)}.</b> ${esc(s.summary)}</p>`;
 }
 
 /** Where the model came from and how it performed on held-out scaffolds (a collapsible block). */

@@ -3,6 +3,7 @@ import { state, saveSel, setTarget, $, $$, arrow, download } from "./core.js";
 import { api, reloadData } from "./live.js";
 import { reviewPanel, mountReview } from "./review.js";
 import { provenancePanel } from "./reliability.js";
+import { basisBadge, noveltyTag, noveltyPanel, externalPanel, modelsPanel, mountNovelty, mountExternal, mountModels } from "./panels.js";
 import { fitMols } from "./core.js";
 
 const csvCell = (v) => { const s = Array.isArray(v) ? v.join("; ") : String(v ?? ""); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
@@ -36,9 +37,8 @@ export function results(t) {
     <div style="grid-column:1/9"><h1 class="dh split" style="font-size:clamp(2.8rem,6.8vw,6.8rem)">${esc(t.name.replace(/\s*\(.*$/, ""))}: <em>ten entries.</em></h1></div>
     <aside class="margin rv" data-io style="grid-column:10/-1;align-self:end"><p><span class="n">1</span><b>Model quality.</b> Spearman ${f2(m.spearman)} [${f2(m.spearman_ci[0])}, ${f2(m.spearman_ci[1])}], RMSE ${f2(m.rmse)}. ${m.beats_nearest_neighbour ? "Better than" : "Not better than"} a nearest-neighbour baseline (RMSE ${f2(m.rmse_nearest_neighbour_baseline)}).</p><p><span class="n">2</span>Estimates are for binding strength against this one protein. They are not evidence of efficacy.</p></aside>
   </div>
-  <p class="msg ${t.support.tier === 'validated' ? 'ok' : 'bad'}" style="margin-top:22px"><b>${esc(t.support.label)}.</b> ${esc(t.support.summary)} ${t.support.checks.filter((c) => c.warn).map((c) => esc(c.detail)).join(" ")}</p>
+  <p class="msg ${t.support.tier === 'validated' ? 'ok' : 'bad'}" style="margin-top:22px">${basisBadge(t.support)} <b>${esc(t.support.label)}.</b> ${esc(t.support.summary)} ${t.support.checks.filter((c) => c.warn).map((c) => esc(c.detail)).join(" ")}</p>
   ${provenancePanel(t.support, t.unit)}
-  ${coverage(t)}
   <div class="exportbar rv" data-io style="margin-top:22px"><button class="btn btn--sm" id="expCsv" type="button">Download CSV</button><button class="btn btn--sm btn--ghost" id="expJson" type="button">Download JSON</button><a class="btn btn--sm btn--ghost" href="#/methods/guide">How to read these results</a></div>
 </section>
 
@@ -59,14 +59,20 @@ export function results(t) {
         <div class="pk num">${f1(c.pred)}<small>predicted ${t.unit}</small></div>
         <div class="iv num">90&nbsp;% interval ${f1(c.low)} to ${f1(c.high)}</div>
         ${strip(t, c, 320)}
-        <div class="tags"><span class="tag tag--blue" title="Not found in the databases searched. Not proof of novelty.">Potentially novel</span><span class="tag tag--mute">Passed structure rules</span>${w ? `<span class="tag tag--red">Warning: ${esc(w)}</span>` : ""}</div>
+        <div class="tags">${noveltyTag(c)}<span class="tag tag--mute">Passed structure rules</span>${w ? `<span class="tag tag--red">Warning: ${esc(w)}</span>` : ""}</div>
       </div>
       <div><p class="k" style="margin:0 0 6px">Why it ranked</p><p class="why">${esc(c.why)}</p><p class="note" style="margin:0 0 12px">${esc(c.method)}. MW ${c.mw}, logP ${c.logp}, QED ${c.qed}.</p><a class="link" href="#/candidate/${c.id}">Read the entry</a></div>
     </li>`; }).join("")}</ol>
-  <p class="note" style="margin-top:24px"><b>Reading the tags.</b> &ldquo;Potentially novel&rdquo; means the structure was not found in ChEMBL or PubChem, which is weaker than being new. &ldquo;Passed structure rules&rdquo; means no hard rejection; it is not a synthesis route.</p>
+  <p class="note" style="margin-top:24px"><b>Reading the tags.</b> &ldquo;Not found in checked databases&rdquo; is weaker than being new. &ldquo;Passed structure rules&rdquo; means no hard rejection; it is not a synthesis route.</p>
 </section>
 
+${externalPanel()}
+
+${noveltyPanel()}
+
 ${reviewPanel()}
+
+${modelsPanel()}
 
 <section class="sec" data-toc="Shortlist optimiser" id="optimiser" style="padding-top:clamp(40px,6vw,80px)">
   <div class="runhead"><span><b>&sect;&thinsp;4</b>&nbsp; Shortlist optimiser</span><span>QUBO</span></div>
@@ -85,24 +91,7 @@ ${reviewPanel()}
   function mount(root) {
     mountReview(root, t);
     $$(".tabs button", root).forEach((b) => b.addEventListener("click", () => { location.hash = `#/results/${b.dataset.k}`; }));
-    for (const b of $$(".recheck", root)) {
-      b.addEventListener("click", async () => {
-        const msg = $("#covMsg", root), all = $$(".recheck", root);
-        all.forEach((x) => { x.disabled = true; });
-        msg.className = "msg";
-        msg.textContent = "Searching ChEMBL and PubChem. This can take a couple of minutes.";
-        try {
-          const r = await api(`/api/runs/${t.run}/recheck-novelty`, { mode: b.dataset.mode, limit: 60 });
-          msg.textContent = `Asked about ${r.asked}, answered ${r.answered}, ${r.changed} changed. Reloading.`;
-          await reloadData();
-          location.reload();
-        } catch (e) {
-          msg.className = "msg bad";
-          msg.textContent = e.message;
-          all.forEach((x) => { x.disabled = false; });
-        }
-      });
-    }
+    const stops = [mountNovelty(root, t), mountExternal(root, t), mountModels(root, t)];
     $("#expCsv", root).addEventListener("click", () => exportData(t, "csv"));
     $("#expJson", root).addEventListener("click", () => exportData(t, "json"));
     const mine = () => t.candidates.map((c) => c.id).filter((id) => state.sel.has(id));
@@ -144,7 +133,7 @@ ${reviewPanel()}
       } catch (e) { m.className = "msg bad"; m.textContent = e.message; }
       b.disabled = false;
     });
-    return () => {};
+    return () => stops.forEach((f) => f());
   }
   return { title: `Results · ${t.disease}`, html, mount, folio: `Results · ${t.disease}` };
 }
@@ -166,16 +155,4 @@ export function compare(t, ids) {
   <p style="margin-top:30px"><a class="btn btn--ghost" href="#/results/${t.key}">Back to the results</a> &nbsp; <button class="btn btn--sm" id="expSel" type="button">Download these ${list.length} as CSV</button></p>
 </section>`;
   return { title: "Side by side", html, folio: "Plate spread", mount: (root) => { $("#expSel", root).addEventListener("click", () => exportData(t, "csv", list)); return () => {}; } };
-}
-
-/** What the novelty search covered, and the buttons to finish it. */
-function coverage(t) {
-  const st = (t.stages || []).find((x) => /novelty/i.test(x.stage));
-  if (!st || !st.counts) return "";
-  if (st.checked == null) return `<p class="hint" style="margin-top:22px"><b>Novelty search coverage.</b> This run was made before coverage was recorded. Run discovery again to see how many candidates were searched.</p>`;
-  const n = (k) => st.counts[k] || 0, unchecked = st.not_checked || 0, failed = n("insufficient_evidence");
-  const known = n("known_drug") + n("exact_known") + n("equivalent_known");
-  return `<div class="reli" style="margin-top:22px"><p><b>Novelty search coverage.</b> ${st.checked} of ${st.checked + unchecked} generated candidates were searched in ChEMBL and PubChem: ${n("potentially_novel")} not found, ${known} already known, ${failed} could not be searched because a database did not answer. ${unchecked} were never sent and are not treated as novel.</p>
-    <p>${failed ? `<button class="btn btn--sm recheck" data-mode="retry" type="button">Retry ${failed} failed lookups</button> ` : ""}${unchecked ? `<button class="btn btn--sm btn--ghost recheck" data-mode="more" type="button">Search 60 more candidates</button>` : ""}</p>
-    <p class="msg" id="covMsg" role="status"></p></div>`;
 }
