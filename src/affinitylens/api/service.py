@@ -18,6 +18,7 @@ import pandas as pd
 from affinitylens.api import jobstore
 from affinitylens.discovery import (
     blastjobs,
+    calibration,
     chembl,
     chemcheck,
     evidence,
@@ -406,7 +407,10 @@ def external_get(key: str) -> dict[str, Any]:
             stale = bool(now) and now != (rep.get("model") or {}).get("dataset_sha256")
         except (OSError, ValueError):
             stale = False
-    return {"state": st["state"], "message": st["message"], "report": rep, "stale": stale}
+    return {
+        "state": st["state"], "message": st["message"], "report": rep, "stale": stale,
+        "calibration": calibration.load(key) if rep else None,
+    }  # fmt: skip
 
 
 def external_start(key: str) -> dict[str, Any]:
@@ -420,7 +424,10 @@ def external_start(key: str) -> dict[str, Any]:
 
         def work() -> None:
             try:
-                external.validate(key, say=lambda m: st.update(message=m))
+                rep = external.validate(key, say=lambda m: st.update(message=m))
+                if rep.get("records"):
+                    st.update(message="Analysing sources and interval calibration")
+                    calibration.run(key)  # an experiment on the stored records; changes no model
                 st.update(state="done", message="")
             except Exception as exc:  # shown to the user
                 st.update(state="error", message=f"{type(exc).__name__}: {exc}")

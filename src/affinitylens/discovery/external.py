@@ -145,6 +145,130 @@ def shared_publications(
     return shared, unchecked
 
 
+TARGET_DOCS_MAX_AGE_DAYS = 30
+PAGE = 1000
+BATCH = 20
+
+
+def target_documents(
+    chembl_target: str, *, say: Callable[[str], None] = lambda m: None
+) -> set[str]:
+    """Every ChEMBL document with at least one assay on the target, read page by page.
+
+    The set is returned only if the number of rows read equals the count ChEMBL reports, so a
+    publication missing from it really has no data for this target in ChEMBL. It is cached on disk
+    for 30 days. Raises SourceError when it cannot be completed.
+    """
+    cache = DATA / f"{chembl_target}.chembl_assay_docs.json"
+    try:
+        c = json.loads(cache.read_text(encoding="utf8"))
+        age = (dt.datetime.now(dt.UTC) - dt.datetime.fromisoformat(c["fetched"])).days
+        if age <= TARGET_DOCS_MAX_AGE_DAYS and c.get("complete"):
+            return set(c["documents"])
+    except (OSError, ValueError, KeyError, json.JSONDecodeError):
+        pass
+    docs: set[str] = set()
+    offset, total, seen = 0, None, 0
+    while total is None or offset < total:
+        js = sources.get_json(
+            f"{CHEMBL}/assay.json",
+            {
+                "target_chembl_id": chembl_target,
+                "only": "document_chembl_id",
+                "limit": PAGE,
+                "offset": offset,
+            },
+            pause=0.3,
+            cache=False,
+        )
+        total = int((js.get("page_meta") or {}).get("total_count") or 0)
+        rows = js.get("assays") or []
+        if not rows and offset < total:
+            raise sources.SourceError(
+                "ChEMBL returned an empty page before the end of the assay list"
+            )
+        seen += len(rows)
+        docs.update(r["document_chembl_id"] for r in rows if r.get("document_chembl_id"))
+        offset += PAGE
+        say(f"Reading the target's ChEMBL assay list ({min(offset, total)} of {total})")
+    if seen != total:
+        raise sources.SourceError(f"read {seen} of {total} ChEMBL assays for {chembl_target}")
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    cache.write_text(
+        json.dumps({"fetched": dt.datetime.now(dt.UTC).isoformat(), "complete": True,
+                    "assays": total, "documents": sorted(docs)}),
+        encoding="utf8",
+    )  # fmt: skip
+    return docs
+
+
+def _documents_for_pmids(pmids: list[str]) -> tuple[dict[str, str], set[str]]:
+    """(PubMed id to ChEMBL document id, PubMed ids whose batch failed), one request per batch.
+
+    A batch that ChEMBL cannot answer is returned as failed so those publications can be checked
+    one by one; nothing is inferred from it.
+    """
+    out: dict[str, str] = {}
+    failed: set[str] = set()
+    for i in range(0, len(pmids), BATCH):
+        part = pmids[i : i + BATCH]
+        try:
+            js = sources.get_json(
+                f"{CHEMBL}/document.json",
+                {
+                    "pubmed_id__in": ",".join(part),
+                    "only": "document_chembl_id,pubmed_id",
+                    "limit": 1000,
+                },
+                pause=0.3,
+            )
+            if (js.get("page_meta") or {}).get("next"):
+                raise sources.SourceError("ChEMBL document answer was truncated")
+        except sources.SourceError:
+            failed.update(part)
+            continue
+        for d in js.get("documents") or []:
+            if d.get("pubmed_id") is not None:
+                out[str(d["pubmed_id"])] = d["document_chembl_id"]
+    return out, failed
+
+
+def shared_publications_bulk(
+    pubs: list[str], chembl_target: str | None, training_docs: set[str], say: Callable[[str], None]
+) -> tuple[set[str], set[str]]:
+    """Same answer as shared_publications with about 1 request per 40 publications.
+
+    A publication is shared when its ChEMBL document is in the training data or has any assay on
+    the target. A failure falls back to the slower per-publication check, which never assumes
+    independence for a publication it could not check.
+    """
+    if not chembl_target:
+        return set(), set(pubs)
+    try:
+        target_docs = target_documents(chembl_target, say=say)
+        pmids = [p.split(":", 1)[1] for p in pubs if p.startswith("pmid:")]
+        say(f"Looking up {len(pmids)} publications in ChEMBL")
+        found, failed = _documents_for_pmids(pmids)
+        doc_of = {f"pmid:{k}": v for k, v in found.items()}
+        failed_pubs = {f"pmid:{k}" for k in failed}
+    except sources.SourceError as exc:
+        say(f"Bulk lookup failed ({exc}); checking publications one by one")
+        return shared_publications(pubs, chembl_target, training_docs, say)
+    shared: set[str] = set()
+    rest: list[str] = []
+    for pub in pubs:
+        if pub.startswith("pmid:") and pub not in failed_pubs:
+            doc = doc_of.get(pub)
+            if doc is not None and (doc in training_docs or doc in target_docs):
+                shared.add(pub)  # a publication ChEMBL does not hold cannot be in the training data
+        else:
+            rest.append(pub)  # DOI-only publications and failed batches: one at a time
+    if rest:
+        more, unchecked = shared_publications(rest, chembl_target, training_docs, say)
+        return shared | more, unchecked
+    return shared, set()
+
+
 def _boot(
     fn: Callable[[np.ndarray], float], idx_n: int, n: int = 1000, seed: int = 0
 ) -> list[float] | None:
@@ -236,19 +360,56 @@ def _unavailable(key: str, reason: str, **extra: Any) -> dict[str, Any]:
     }  # fmt: skip
 
 
+def _accession(key: str, report: dict[str, Any]) -> str | None:
+    """The UniProt accession of a target: from its report, else the demo definition, else its key."""
+    if report.get("accession"):
+        return str(report["accession"])
+    from affinitylens.discovery.targets import DEMO_SPECS
+
+    for spec in DEMO_SPECS:
+        if spec["key"] == key:
+            return str(spec["accession"])
+    return key.upper() if re.fullmatch(r"p[0-9][0-9a-z]{4}", key) else None
+
+
+def _multi_chain(accession: str) -> str | None:
+    """Why BindingDB cannot be used for this accession, or None.
+
+    BindingDB lists ligands per UniProt entry, not per chain. An entry that is cut into several
+    mature proteins (a viral polyprotein) pools their ligands, which are not measurements of the
+    one protein the model was trained on.
+    """
+    from affinitylens.discovery.targets import SequenceError, fetch_uniprot
+
+    try:
+        js = fetch_uniprot(accession)
+    except SequenceError as exc:
+        return f"UniProt could not be read to check the entry ({exc}). Try again later."
+    chains = [f for f in js.get("features", []) if f.get("type") == "Chain"]
+    if len(chains) > 1:
+        return (
+            f"UniProt entry {accession} is cut into {len(chains)} mature proteins and BindingDB "
+            "lists ligands per entry, not per chain, so its records mix measurements on different "
+            "proteins. They cannot be separated, so no independent check is reported."
+        )
+    return None
+
+
 def validate(
     key: str,
     *,
     say: Callable[[str], None] = lambda m: None,
     fetch: Callable[[str], list[dict[str, Any]]] = fetch_bindingdb,
-    overlap: Callable[..., tuple[set[str], set[str]]] = shared_publications,
+    overlap: Callable[..., tuple[set[str], set[str]]] = shared_publications_bulk,
 ) -> dict[str, Any]:
     """Run the whole check for one target and store the report. The model is only read."""
     report = json.loads((DATA / f"{key}.report.json").read_text(encoding="utf8"))
-    acc, std = report.get("accession"), report.get("measurement")
+    acc, std = _accession(key, report), report.get("measurement")
     if report.get("borrowed_from"):
         out = _unavailable(key, "This is a variant using a reference protein's data, so external data for the reference say nothing about the variant.")  # fmt: skip
         return _store(key, out)
+    if acc and (why := _multi_chain(acc)):
+        return _store(key, _unavailable(key, why))
     if not acc or not std:
         return _store(
             key, _unavailable(key, "The target has no UniProt accession or endpoint on record.")

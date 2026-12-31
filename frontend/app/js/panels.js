@@ -117,6 +117,21 @@ const XSTATUS = { independently_validated: "ok", limited_external_evidence: "war
 export const externalPanel = () => `<section class="sec" data-toc="Independent validation" id="extval" style="padding-top:clamp(30px,5vw,60px)">
   <div class="runhead"><span>Independent validation</span><span>BindingDB, other publications</span></div><div id="extOut"><p class="rtxt">Loading…</p></div></section>`;
 
+const pc = (v) => (v == null ? "n/a" : Math.round(v * 100) + " %");
+function calBlock(c) {
+  if (!c) return "";
+  const sa = c.source_analysis;
+  const src = sa ? `<p class="rtxt" data-sources><b>Where the evidence comes from.</b> ${sa.publication_groups} publications; the largest holds ${pc(sa.largest_group_share)} of the compounds and the two largest ${pc(sa.two_largest_share)}.${sa.without_largest_group ? ` Without the largest one (${sa.without_largest_group.n} compounds): Spearman ${f2(sa.without_largest_group.spearman)}, RMSE ${f2(sa.without_largest_group.rmse)}, interval coverage ${pc(sa.without_largest_group.interval_coverage)}.` : ""}</p>` : "";
+  let cal;
+  if (c.status === "experimental") {
+    const r = c.results, a = r.production_intervals, b = r.calibrated_constant_width;
+    cal = `<p class="rtxt" data-calibration><b>Experimental interval calibration (not applied).</b> Fitted on half of the publications and scored on the other half, over ${r.splits_used} random splits. Shown intervals cover ${pc(a.coverage.mean)} (middle 90 % of splits ${pc(a.coverage.p5)} to ${pc(a.coverage.p95)}) at a mean width of ${f2(a.mean_width.mean)}. A width fitted on other publications would cover ${pc(b.coverage.mean)} (${pc(b.coverage.p5)} to ${pc(b.coverage.p95)}) at a mean width of ${f2(b.mean_width.mean)}. No model or interval in the application has been changed.</p>`;
+  } else {
+    cal = `<p class="rtxt" data-calibration><b>Interval calibration not attempted.</b> ${esc(c.reason || "")}</p>`;
+  }
+  return `<div>${src}${cal}</div>`;
+}
+
 export function mountExternal(root, t) {
   const out = $("#extOut", root);
   if (!out) return () => {};
@@ -137,6 +152,7 @@ export function mountExternal(root, t) {
         ${(m.by_similarity || []).length ? `<details><summary>Error by similarity to the training set</summary><table class="dtable"><tbody>${m.by_similarity.map((b) => `<tr><th scope="row">${esc(b.bin || b.similarity)}</th><td>n ${b.n}</td><td>MAE ${f2(b.mae)}</td></tr>`).join("")}</tbody></table></details>` : ""}` : ""}
       <details><summary>Overlap checks and exclusions</summary><ul class="checks">${Object.entries(f).map(([k, v]) => `<li>${esc(k.replace(/_/g, " "))}: <b>${nf(v)}</b></li>`).join("")}</ul>
         ${oc.length ? `<ul class="checks">${oc.map((o) => `<li><b>${esc(o.check)}</b>: ${esc(o.result)}</li>`).join("")}</ul>` : ""}</details>
+      ${calBlock(r.calibration)}
       ${(rep.limitations || []).length ? `<details><summary>Limitations</summary><ul class="checks">${rep.limitations.map((l) => `<li>${esc(l)}</li>`).join("")}</ul></details>` : ""}`;
     }
     out.innerHTML = `${head}${body}<p><button class="btn btn--sm" id="extGo" type="button" ${run ? "disabled" : ""}>${rep ? "Run again" : "Run independent validation"}</button> <span class="rtxt" id="extMsg">${run ? esc(r.message) : r.state === "error" ? esc(r.message) : ""}</span></p>`;
