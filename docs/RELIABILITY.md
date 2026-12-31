@@ -173,3 +173,105 @@ under 20 hours old, otherwise it is resubmitted). The client identifies itself a
   an NCBI request id. NCBI had not finished after 30 minutes; the job ended as "Timed out" with a
   message that this says nothing about similar proteins, and Retry resumed the same request id.
   The similarity result itself could not be verified live; it is covered by recorded-response tests.
+
+## Cross-target independent validation (31 December 2026)
+
+The BACE1 method was run unchanged on every demonstration and custom target that has a trained model.
+Models were only read. Reports are in `data/processed/targets/<key>.external.json` (git-ignored);
+each stores every independent compound and its measured and predicted value.
+
+| Target (accession, endpoint) | Independent compounds | Scaffold groups | Publications | Spearman [95 % CI] | RMSE (train mean / nearest neighbour) | 90 % interval coverage | Status |
+|---|---|---|---|---|---|---|---|
+| BACE1 (P56817, IC50) | 832 | 281 | 18 | 0.80 [0.77, 0.83] | 1.04 (1.92 / 1.18) | 84 % | independently validated |
+| Carbonic anhydrase II (P00918, Ki) | 222 | 98 | 34 | 0.63 [0.53, 0.72] | 1.45 (2.06 / 1.78) | 74 % | independently validated |
+| Acetylcholinesterase (P22303, IC50) | 184 | 57 | 17 | 0.49 [0.36, 0.60] | 1.80 (2.18 / 2.14); R² -0.67 | 56 % | independently validated (weak) |
+| CDK2 (P24941, IC50) | 5,042 | 1,980 | 263 | 0.38 [0.35, 0.40] | 1.08 (1.19 / 1.40) | 83 % | independently validated (just above the 0.30 bar) |
+| EGFR (P00533, IC50) | 2,926 | 1,067 | 75 | 0.21 [0.18, 0.25] | 1.62 (1.70 / 1.55); R² -0.24 | 52 % | **failed external** |
+| HIV-1 protease (P04585) | not run | | | | | | refused: UniProt entry is cut into 10 proteins |
+| SARS-CoV-2 Mpro (P0DTD1) | not run | | | | | | refused: UniProt entry is cut into 16 proteins |
+
+What this shows, and what it does not:
+
+* The thresholds were not changed. The status rule is the one set before these runs (Spearman lower
+  bound at least 0.30 and better than the train-mean baseline). Applied to EGFR it reports a failure.
+* **EGFR did not generalise to other publications**: the model is worse than copying the nearest
+  measured compound. BindingDB records for P00533 cannot be separated by mutant (L858R, T790M and so
+  on) or by assay type, so some of this may be heterogeneity in the evaluation data and not the model.
+  The records carry no field that would allow a cleaner set, so the result cannot be sharpened with
+  public data available here. The results page now states this next to the evidence badge.
+* **A "validated" status from scaffold cross-validation and an independent pass are different
+  claims.** All five targets that could be checked have intervals that cover less than 90 % of
+  independent measurements (52 % to 84 %).
+* **The independent set can be dominated by one source.** 66 % of BACE1's independent compounds come
+  from one publication (a dataset deposit) and 84 % from two. Without the largest publication,
+  BACE1 Spearman is 0.66 (n = 285), RMSE 1.41, coverage 72 %. CA2 without its largest publication:
+  Spearman 0.41 (n = 188). The independent-validation panel now shows this.
+* The refusal for HIV-1 protease and SARS-CoV-2 Mpro is deliberate: BindingDB lists ligands per
+  UniProt entry, and those entries are polyproteins, so a pooled set would mix ligands of several
+  enzymes.
+* Nothing here says anything about a protein that has no model of its own. Each result applies to
+  one target.
+
+Method changes made for this run, each with tests: the publication overlap check reads two complete,
+cached ChEMBL lists (every document with its PubMed id and DOI, and every document with an assay on
+the target) instead of two requests per publication, and refuses to proceed on an incomplete list
+(falling back to the slow check, which never assumes independence for a publication it could not
+check). This took a CA2 check from hours to about 15 minutes. All independent compounds are now
+stored (a 2,000-record cap had truncated the stored lists for the two largest targets).
+
+## Interval calibration experiment
+
+`discovery/calibration.py` asks whether a width fitted on independent measurements would cover what
+the shown intervals do not. Independent records are grouped by publication; in 300 random splits half
+of the publications set a split-conformal width and the other half score it, next to the shown
+intervals on the same halves. The experiment is only run when at least 60 records from 20
+publications exist and no publication holds more than 40 % of them. It changes no model and no
+interval in the application.
+
+| Target | Shown intervals: coverage / mean width | Width fitted on other publications: coverage / mean width |
+|---|---|---|
+| CA2 | 74 % / 3.2 | 89 % / 4.9 |
+| CDK2 | 83 % / 3.1 | 90 % / 3.5 |
+| EGFR | 53 % / 3.0 | 88 % / 4.9 |
+| BACE1, AChE | not run: 66 % of BACE1 records are one publication; AChE has 17 publications | |
+
+A width that reaches nominal coverage across publications is 1.1 to 1.7 times wider, and for EGFR and
+CA2 it spans about five log units of potency, which is not informative. Scaling the width by the
+ensemble spread was also tried and was wider still (spread does not track error across publications).
+The finding is therefore that shown intervals understate uncertainty on new publications and that the
+extra width is mostly inter-laboratory and inter-assay variation, which no calibration can remove.
+The shown intervals were not replaced. The experiment's limits are stored with it: the width fitted
+on all records has no held-out check, coverage holds only for publications like these, and a new
+target or assay type is not covered.
+
+## BLAST investigation
+
+The submission uses `blastp` against Swiss-Prot with `EXPECT=1e-5`, which is the small database and the
+fast route. A new search on a 76-residue test protein (ubiquitin) was submitted once. NCBI accepted
+it and replied with an estimated time of 27,359 seconds (7.6 hours); after a bounded 10-minute wait it
+was still "waiting". The earlier request `KCCKRHK8014` (a 501-residue BACE1 variant) also still
+reported "waiting" many hours after submission. So the time-outs are NCBI's queue and not
+a defect in submission, polling or parsing: a search against Swiss-Prot for a protein of that size normally returns within minutes.
+No live result could therefore be obtained and none is claimed; parsing is covered by recorded
+responses. Changes: status checks are now at least a minute apart (NCBI's guidance, previously 15 to 60
+seconds), and the job records NCBI's own time estimate and shows it when a search times out.
+
+## Novelty lookup
+
+Coverage is low because each candidate needs up to four requests (ChEMBL exact, ChEMBL connectivity,
+PubChem exact, PubChem connectivity) against services that answer in 1 to 20 seconds and have rate
+limits, and searches stop at a time budget; the result is an honest "searched N of M". Exact PubChem
+lookups are now batched at 50 structures per request (PubChem leaves absent structures out of a
+successful reply, which was checked against live responses), cutting a not-found candidate from four
+requests to about three. Failures still stay "insufficient evidence" or "failed", salts are reduced to
+the parent structure before searching, and tautomers are not separately canonicalised. The remaining
+limit is external: per-compound connectivity searches cannot be batched on either service.
+
+## Audited and left unchanged
+
+* Model hyper-parameters are fixed constants; none is tuned on the validation folds, so no
+  hyper-parameter leakage.
+* The QUBO objective, its penalty and the exact solver are checked by existing tests against
+  exhaustive search on small instances, including cardinality and the effect of the similarity penalty.
+* All six models still match the hash of their datasets; no model, dataset or earlier result was
+  modified.
