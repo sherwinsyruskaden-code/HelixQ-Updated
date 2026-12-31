@@ -17,7 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from affinitylens.api import service
-from affinitylens.discovery import pipeline, rank
+from affinitylens.discovery import pipeline, rank, review
 from affinitylens.discovery.sources import ROOT
 
 
@@ -69,6 +69,14 @@ class RerankIn(BaseModel):
 class RecheckIn(BaseModel):
     mode: str = Field(default="retry", pattern="^(retry|more)$")
     limit: int = Field(default=60, ge=1, le=120)
+
+
+class ReviewIn(BaseModel):
+    status: str | None = Field(default=None, pattern="^(pending|tested|skipped)$")
+    outcome: str | None = Field(default=None, pattern="^(active|inactive)$")
+    measured: float | None = Field(default=None, ge=0, le=13)
+    comment: str | None = Field(default=None, max_length=1000)
+    reviewer: str | None = Field(default=None, max_length=80)
 
 
 class PredictIn(BaseModel):
@@ -178,6 +186,27 @@ def rerank(name: str, body: RerankIn) -> dict:
     return service.rerank(_run(name), body.model_dump())
 
 
+@app.get("/api/runs/{name}/review")
+def review_get(name: str) -> dict:
+    return service.review_get(_run(name))
+
+
+@app.put("/api/runs/{name}/review/{rnd}/{cid}")
+def review_put(name: str, rnd: int, cid: str, body: ReviewIn) -> dict:
+    try:
+        return service.review_update(_run(name), rnd, cid, body.model_dump(exclude_unset=True))
+    except review.ReviewError as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
+@app.post("/api/runs/{name}/review/{rnd}/close")
+def review_close(name: str, rnd: int) -> dict:
+    try:
+        return service.review_close(_run(name), rnd)
+    except review.ReviewError as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
 @app.post("/api/predict")
 def predict(body: PredictIn) -> dict:
     return service.predict(body.target_key, body.smiles)
@@ -201,6 +230,15 @@ def export_json(name: str) -> Response:
                     headers={"Content-Disposition": f'attachment; filename="{name}.json"'})  # fmt: skip
 
 
+class _Fresh(StaticFiles):
+    """Static files that the browser must revalidate, so an updated page is never served stale."""
+
+    def file_response(self, *args, **kwargs):
+        r = super().file_response(*args, **kwargs)
+        r.headers["Cache-Control"] = "no-cache"
+        return r
+
+
 _front = ROOT / "frontend" / "app"
 if _front.exists():
-    app.mount("/", StaticFiles(directory=_front, html=True), name="front")
+    app.mount("/", _Fresh(directory=_front, html=True), name="front")

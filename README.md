@@ -112,7 +112,7 @@ Requires WSL2/Linux, micromamba, and for the neural and ESM rows an NVIDIA GPU (
 RTX 4060 Laptop, 8 GB). Details: [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md).
 
 ```bash
-git clone https://github.com/sherwinsyruskaden-code/AffinityLens && cd AffinityLens
+git clone https://github.com/sherwinsyruskaden-code/HelixQ-Updated && cd HelixQ-Updated
 make env && make env-ml                 # hash-locked environment (+ torch, transformers, streamlit)
 make fetch-data                         # raw Davis/KIBA, checksum-verified (not redistributed)
 bash scripts/fetch_chembl_davis.sh      # ChEMBL records establishing Davis censoring

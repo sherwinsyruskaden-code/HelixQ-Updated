@@ -235,3 +235,13 @@ def test_prediction_is_refused_when_the_data_cannot_support_it(monkeypatch) -> N
     )
     r = client.post("/api/predict", json={"target_key": "tiny", "smiles": "CCO"}).json()
     assert r["refused"] and "Only 40 compounds" in r["error"]
+
+
+def test_review_routes_validate_input(monkeypatch) -> None:
+    from affinitylens.api import app as appmod
+
+    client = TestClient(appmod.app)
+    assert client.get("/api/runs/..%2Fx/review").status_code == 404
+    assert client.get("/api/runs/no-such-run/review").status_code == 404
+    r = client.put("/api/runs/no-such-run/review/1/a", json={"status": "bogus"})
+    assert r.status_code in (404, 422)

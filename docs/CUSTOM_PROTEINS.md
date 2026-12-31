@@ -62,3 +62,18 @@ not a measurement, and neither is evidence of efficacy, selectivity, safety or c
 sequence beyond choosing the data. Novelty is only relative to the databases searched, and only a small share of candidates
 is searched. Assay mixing in ChEMBL (for example EGFR) limits what any model of it can mean. A protein with data only from a
 close relative is not supported unless the sequence is a near-identical variant.
+
+## Review rounds (Results page, "Review")
+
+After the lab tests some of a run's ten compounds, a reviewer records each one as tested (active or inactive, with an
+optional measured p-value and a comment) or skipped. Marking the round done builds the next ten from the same searched pool:
+
+* compounds offered in any earlier round are never offered again;
+* compounds with Tanimoto similarity of 0.70 or more to one marked inactive are left out;
+* each new compound shows its nearest tested compound and that compound's outcome (from similarity 0.45).
+
+Rounds are kept in `review.json` inside the run folder (not committed). A closed round can no longer be edited. The page also
+shows how far the predictions were from the measured values and how many fell inside the stated interval.
+This is a selection rule, not retraining: the model only changes when a new search is run. When the searched pool is used up
+the app says so; "Search 60 more candidates" under novelty coverage widens it. Endpoints: `GET /api/runs/{run}/review`,
+`PUT /api/runs/{run}/review/{round}/{candidate}`, `POST /api/runs/{run}/review/{round}/close`.

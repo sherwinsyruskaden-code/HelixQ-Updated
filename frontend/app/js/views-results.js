@@ -1,6 +1,7 @@
 import { D, T, f1, f2, nf, esc, molSVG, dumbbell, dumbbellLegend, strip, validationChart, NOVELTY } from "./charts.js";
 import { state, saveSel, setTarget, $, $$, arrow, download } from "./core.js";
 import { api, reloadData } from "./live.js";
+import { reviewPanel, mountReview } from "./review.js";
 import { provenancePanel } from "./reliability.js";
 import { fitMols } from "./core.js";
 
@@ -65,6 +66,8 @@ export function results(t) {
   <p class="note" style="margin-top:24px"><b>Reading the tags.</b> &ldquo;Potentially novel&rdquo; means the structure was not found in ChEMBL or PubChem, which is weaker than being new. &ldquo;Passed structure rules&rdquo; means no hard rejection; it is not a synthesis route.</p>
 </section>
 
+${reviewPanel()}
+
 <section class="sec" data-toc="Shortlist optimiser" id="optimiser" style="padding-top:clamp(40px,6vw,80px)">
   <div class="runhead"><span><b>&sect;&thinsp;4</b>&nbsp; Shortlist optimiser</span><span>QUBO</span></div>
   <h2 class="h2 split">How varied should <em>the list be?</em></h2>
@@ -80,6 +83,7 @@ export function results(t) {
 <div class="dock" id="dock" role="region" aria-label="Comparison"><span id="dockTxt"></span><a class="btn btn--sm" id="dockGo" href="#">Compare ${arrow}</a><button class="x" id="dockClr" type="button">Clear</button></div>`;
 
   function mount(root) {
+    mountReview(root, t);
     $$(".tabs button", root).forEach((b) => b.addEventListener("click", () => { location.hash = `#/results/${b.dataset.k}`; }));
     for (const b of $$(".recheck", root)) {
       b.addEventListener("click", async () => {

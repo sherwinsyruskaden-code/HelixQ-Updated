@@ -24,6 +24,7 @@ from affinitylens.discovery import (
     protein,
     rank,
     resolve,
+    review,
     sources,
     structures,
     support,
@@ -206,7 +207,7 @@ def all_entries() -> list[dict[str, Any]]:
 
 
 # ---------------------------------------------------------------- QUBO / selection
-def rerank(run: Path, params: dict[str, Any]) -> dict[str, Any]:
+def rerank(run: Path, params: dict[str, Any], pool_filter=None) -> dict[str, Any]:
     """Re-run the shortlist optimiser on the stored candidate pool with new weights."""
     meta = _meta(run)
     df = pd.read_csv(run / "all_candidates.csv")
@@ -215,6 +216,9 @@ def rerank(run: Path, params: dict[str, Any]) -> dict[str, Any]:
     )
     df["n_warnings"] = df["n_warnings"].fillna(0)
     pool = df[df.novelty == "potentially_novel"]
+    removed: dict[str, int] = {}
+    if pool_filter is not None:
+        pool, removed = pool_filter(pool)
     base = rank.RankConfig(**(meta.get("config", {}).get("rank") or {}))
     cfg = rank.RankConfig(
         **{**base.as_dict(), **{k: v for k, v in params.items() if v is not None}}
@@ -222,7 +226,10 @@ def rerank(run: Path, params: dict[str, Any]) -> dict[str, Any]:
     cfg.k = max(1, min(int(cfg.k), 20))
     cfg.milp_seconds = min(float(cfg.milp_seconds), 10.0)
     if len(pool) < 1:
-        return {"config": cfg.as_dict(), "pool": 0, "candidates": [], "comparison": []}
+        return {
+            "config": cfg.as_dict(), "pool": 0, "candidates": [], "comparison": [],
+            "removed": removed,
+        }  # fmt: skip
     sel, info = rank.select(pool, cfg)
     floor = meta.get("selection", {}).get("floor", float(df.pred.median()))
     unit = "p" + (meta.get("evidence") or {}).get("measurement", "Activity")
@@ -231,8 +238,49 @@ def rerank(run: Path, params: dict[str, Any]) -> dict[str, Any]:
     return {
         "config": cfg.as_dict(), "pool": len(pool), "solver": info.get("solver"),
         "proved_optimal": info.get("proved_optimal"), "comparison": info.get("comparison", []),
-        "candidates": [candidate(r) for _, r in sel.iterrows()],
+        "candidates": [candidate(r) for _, r in sel.iterrows()], "removed": removed,
     }  # fmt: skip
+
+
+def review_get(run: Path) -> dict[str, Any]:
+    doc = review.ensure(run, entry(run)["candidates"])
+    return doc | {"summary": review.summary(doc), "unit": entry(run)["unit"]}
+
+
+def review_update(run: Path, n: int, cid: str, patch: dict[str, Any]) -> dict[str, Any]:
+    review_get(run)
+    doc = review.update_item(run, n, cid, patch)
+    return doc | {"summary": review.summary(doc), "unit": entry(run)["unit"]}
+
+
+def review_close(run: Path, n: int) -> dict[str, Any]:
+    review_get(run)
+
+    def build(doc: dict[str, Any]) -> tuple[list[dict[str, Any]], str]:
+        res = rerank(run, {}, review.pool_filter(doc | {"rounds": doc["rounds"]}))
+        if not res["candidates"]:
+            raise review.ReviewError(
+                "No new candidates are left in the searched pool. Use 'Search 60 more candidates' "
+                "under novelty coverage to widen the pool, then close the round again."
+            )
+        cands = res["candidates"]
+        review.annotate(cands, doc)
+        rm = res["removed"]
+        note = (
+            f"Chosen from {res['pool']} compounds not yet offered. Left out: "
+            f"{rm.get('already_offered', 0)} already offered in earlier rounds"
+            + (
+                f", {rm['near_inactive']} close analogues of compounds marked inactive."
+                if rm.get("near_inactive")
+                else "."
+            )
+        )
+        if len(cands) < res["config"]["k"]:
+            note += f" Only {len(cands)} were left."
+        return cands, note
+
+    doc = review.close_round(run, n, build)
+    return doc | {"summary": review.summary(doc), "unit": entry(run)["unit"]}
 
 
 def recheck_novelty(

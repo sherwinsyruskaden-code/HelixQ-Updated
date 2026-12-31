@@ -502,3 +502,10 @@ textarea.seq--big:focus{outline:none;box-shadow:8px 8px 0 var(--red);transform:t
 .nm__fig{flex:0 0 120px;height:90px}
 .glossary dt{font-weight:600;margin-top:16px}
 .glossary dd{margin:4px 0 0;max-width:68ch}
+
+.rvtable{table-layout:fixed}
+.rvtable th{width:auto}
+.rvtable td{padding-right:12px}
+.rvtable .sel{padding:8px 8px;font-size:13px}
+.rvtable textarea.sel{resize:vertical;min-height:60px}
+.rvnote{display:block;font:400 12.5px/1.45 var(--f-ui);color:var(--ink2);margin-top:3px}
