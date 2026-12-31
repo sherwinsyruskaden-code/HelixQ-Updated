@@ -23,6 +23,23 @@ exploratory by a written rule. Nothing is docked and 3D shapes are not binding p
 Details, limits and results: [docs/DISCOVERY.md](docs/DISCOVERY.md).
 Custom proteins: [docs/CUSTOM_PROTEINS.md](docs/CUSTOM_PROTEINS.md). Architecture, target-support rules, novelty and uncertainty evaluation, QUBO verification and limits: [docs/DISCOVERY_ENGINE.md](docs/DISCOVERY_ENGINE.md). The discovery models predict from chemical structure only; the protein sequence identifies the target and selects the model. Independent validation, variant safeguards, novelty recovery, measurement import, retraining and rollback, and BLAST recovery: [docs/RELIABILITY.md](docs/RELIABILITY.md).
 
+**What the discovery platform is.** A local tool for prioritising candidate molecules for one target
+protein at a time. Each target's model is an ensemble of five XGBoost regressors (gradient-boosted
+decision trees) that read Morgan fingerprints and calculated properties of a molecule and predict a
+measured potency, with a 90 % prediction interval. Candidates are made by recombining fragments of known
+actives (BRICS) and checked for validity and structural alerts. The final ten are chosen by an exact
+classical solver (mixed-integer linear programming) for a QUBO that trades predicted potency against
+structural similarity; no quantum hardware is used and no quantum advantage is claimed.
+
+**What it cannot establish.** It does not show that a molecule binds, is active in cells or people, can be
+made, or is safe. A model trained for one protein says nothing about another; there is no cross-protein
+model. A candidate "not found in checked databases" is not thereby new, and a failed or timed-out lookup
+is never reported as an absence. A variant of a protein never inherits the validated status of its
+reference. Independent validation exists only for targets where BindingDB records can be separated by
+protein and enough remain after removing training publications and compounds; its results, and how much
+of the evidence comes from a few publications, are on each results page and in
+[docs/RELIABILITY.md](docs/RELIABILITY.md).
+
 **Run the app** (API plus the editorial front end):
 
 ```bash
