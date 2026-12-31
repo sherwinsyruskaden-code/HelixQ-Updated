@@ -77,3 +77,5 @@ shows how far the predictions were from the measured values and how many fell in
 This is a selection rule, not retraining: the model only changes when a new search is run. When the searched pool is used up
 the app says so; "Search 60 more candidates" under novelty coverage widens it. Endpoints: `GET /api/runs/{run}/review`,
 `PUT /api/runs/{run}/review/{round}/{candidate}`, `POST /api/runs/{run}/review/{round}/close`.
+
+Variants, BLAST recovery, novelty coverage, measurement import and retraining are described in [RELIABILITY.md](RELIABILITY.md).
