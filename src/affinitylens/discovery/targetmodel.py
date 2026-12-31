@@ -35,6 +35,7 @@ RDLogger.DisableLog("rdApp.*")
 log = logging.getLogger(__name__)
 RUNS = ROOT / "runs" / "targets"
 FP_BITS = 2048
+PACT_BOUNDS = (0.0, 13.0)  # pActivity outside 1 M to 0.1 pM is not a physical measurement
 AD_MIN_SIMILARITY = 0.35  # applicability-domain convention: nearest training compound Tanimoto
 SPEARMAN_MIN = 0.30
 MIN_BIN = 30  # fewest residuals needed to give a domain bin its own interval width
@@ -159,6 +160,38 @@ def _rmse(a, b) -> float:
     return float(np.sqrt(np.mean((np.asarray(a) - np.asarray(b)) ** 2)))
 
 
+def _extra_metrics(y, oof, sd, base, knn, sim, inside, q_in, q_out) -> dict[str, Any]:
+    """MAE, R-squared, Pearson, baselines, and how error and coverage change with similarity."""
+    from scipy.stats import pearsonr
+
+    err = np.abs(oof - y)
+    r2 = lambda p: float(1.0 - ((y - p) ** 2).sum() / ((y - y.mean()) ** 2).sum())  # noqa: E731
+    width = np.where(inside, q_in, q_out)
+    bins = []
+    for lo, hi in ((0.0, 0.4), (0.4, 0.6), (0.6, 0.8), (0.8, 1.01)):
+        m = (sim >= lo) & (sim < hi)
+        if m.sum() >= 5:
+            bins.append({
+                "similarity": f"{lo:.1f} to {min(hi, 1.0):.1f}", "n": int(m.sum()),
+                "mae": round(float(err[m].mean()), 3),
+                "rmse": round(_rmse(oof[m], y[m]), 3),
+                "coverage": round(float((err[m] <= width[m]).mean()), 3),
+            })  # fmt: skip
+    return {
+        "mae": float(err.mean()),
+        "mae_train_mean_baseline": float(np.abs(base - y).mean()),
+        "mae_nearest_neighbour_baseline": float(np.abs(knn - y).mean()),
+        "r2": r2(oof),
+        "r2_nearest_neighbour_baseline": r2(knn),
+        "pearson": float(pearsonr(oof, y).statistic),
+        "performance_by_similarity": bins,
+        "spread_vs_error_spearman": float(spearmanr(sd, err).statistic),
+        "similarity_vs_error_spearman": float(spearmanr(sim, err).statistic),
+        "interval_coverage_pooled": float((err <= width).mean()),
+        "interval_mean_width": float(2 * width.mean()),
+    }
+
+
 def cross_validate(
     df: pd.DataFrame, *, folds: int = 5, members: int = 3, boot: int = 1000, seed: int = 0
 ) -> dict[str, Any]:
@@ -170,9 +203,10 @@ def cross_validate(
     base = np.full(len(y), np.nan)
     fold_id = np.zeros(len(y), int)
     oof_sim = np.full(len(y), np.nan)
+    oof_sd = np.full(len(y), np.nan)
     for f, (tr, te) in enumerate(GroupKFold(folds).split(X, y, groups)):
         mem = _fit(X[tr], y[tr], members, seed)
-        oof[te] = _predict(mem, X[te])[0]
+        oof[te], oof_sd[te] = _predict(mem, X[te])
         knn[te] = _knn([fps[i] for i in tr], y[tr], [fps[i] for i in te])
         base[te] = y[tr].mean()
         tr_fps = [fps[i] for i in tr]
@@ -222,7 +256,8 @@ def cross_validate(
         qo = width(resid[other & ~inside], qf)
         cov_da.append(float((resid[mine] <= np.where(inside[mine], qi, qo)).mean()))
     validated = bool(sp_ci[0] >= SPEARMAN_MIN and d_mean[1] < 0.0)
-    return {
+    extra = _extra_metrics(y, oof, oof_sd, base, knn, oof_sim, inside, q_in, q_out)
+    return extra | {
         "n_compounds": len(y),
         "n_scaffold_groups": len(uniq),
         "folds": folds,
@@ -274,10 +309,13 @@ class TargetModel:
         sims = np.array([float(a.max()) for a in all_sims])
         inside = sims >= AD_MIN_SIMILARITY
         hw = self.half_widths(inside)
+        lo_b, hi_b = PACT_BOUNDS
+        raw_lo, raw_hi = mu - hw, mu + hw
         return pd.DataFrame(
             {
-                "smiles": smiles, "pred": mu, "spread": sd,
-                "low": mu - hw, "high": mu + hw, "half_width": hw,
+                "smiles": smiles, "pred": np.clip(mu, lo_b, hi_b), "spread": sd,
+                "low": np.clip(raw_lo, lo_b, hi_b), "high": np.clip(raw_hi, lo_b, hi_b),
+                "half_width": hw, "interval_clipped": (raw_lo < lo_b) | (raw_hi > hi_b),
                 "nearest_training_similarity": sims,
                 "nearest_measured_smiles": [self.train_smiles[i] for i in idx],
                 "nearest_measured_pact": self.train_pact[idx],
@@ -291,27 +329,114 @@ class TargetModel:
         return d
 
 
-def train(df: pd.DataFrame, *, key: str, seed: int = 0, validate: bool = True) -> TargetModel:
+def train(
+    df: pd.DataFrame,
+    *,
+    key: str,
+    seed: int = 0,
+    validate: bool = True,
+    info: dict[str, Any] | None = None,
+) -> TargetModel:
+    """Train the five-member ensemble. ``info`` (accession, ChEMBL id, endpoint, ...) is stored in
+    the provenance so a saved model says exactly which protein and measurements it came from."""
     metrics = cross_validate(df, seed=seed) if validate else {"status": "exploratory"}
     X, y = featurise(df.smiles.tolist()), df.pact.to_numpy(float)
-    model = TargetModel(
+    prov = provenance(df, key=key, seed=seed) | {"target_info": info or {}}
+    prov["applicability_domain"] = {
+        "rule": "nearest training compound, Morgan bit Tanimoto",
+        "min_similarity": AD_MIN_SIMILARITY,
+    }
+    prov["interval_bounds"] = list(PACT_BOUNDS)
+    prov["trained_at"] = prov["recorded_at"]
+    return TargetModel(
         _fit(X, y, 5, seed), df.smiles.tolist(), y, metrics,
-        {"key": key, "seed": seed, "xgboost": dict(XGB), "n_members": 5,
-         "provenance": provenance(df, key=key, seed=seed)},
+        {"key": key, "seed": seed, "xgboost": dict(XGB), "n_members": 5, "provenance": prov},
     )  # fmt: skip
-    return model
+
+
+def _stamp(model_dir: Path) -> str:
+    import json
+
+    try:
+        m = json.loads((model_dir / "metrics.json").read_text())
+        prov = (m.get("meta") or {}).get("provenance") or {}
+        return f"{(prov.get('recorded_at') or '').replace(':', '').replace('-', '')[:15]}-{(prov.get('data_sha256') or 'unknown')[:8]}"
+    except (OSError, ValueError):
+        return "unknown"
 
 
 def save(model: TargetModel, key: str) -> Path:
+    """Write the model and its metrics atomically; a previous model is kept under ``versions/``.
+
+    The new files are written beside the old ones and renamed into place, so a crash can leave a
+    stray ``.tmp`` file but never a half-written model that something could load.
+    """
+    import json
+    import os
+    import shutil
+
     d = RUNS / key
     d.mkdir(parents=True, exist_ok=True)
-    joblib.dump(model, d / "model.joblib")
-    import json
-
-    (d / "metrics.json").write_text(json.dumps(model.metrics | {"meta": model.meta}, indent=1))
+    tmp_model, tmp_metrics = d / "model.joblib.tmp", d / "metrics.json.tmp"
+    joblib.dump(model, tmp_model)
+    tmp_metrics.write_text(json.dumps(model.metrics | {"meta": model.meta}, indent=1))
+    if (d / "model.joblib").exists():
+        v = d / "versions" / _stamp(d)
+        if not v.exists():
+            v.mkdir(parents=True)
+            for f in ("model.joblib", "metrics.json"):
+                if (d / f).exists():
+                    shutil.copy2(d / f, v / f)
+    os.replace(tmp_model, d / "model.joblib")
+    os.replace(tmp_metrics, d / "metrics.json")
     return d
 
 
+def versions(key: str) -> list[str]:
+    """Earlier saved versions of a model, oldest first."""
+    v = RUNS / key / "versions"
+    return sorted(p.name for p in v.iterdir()) if v.is_dir() else []
+
+
+def rollback(key: str, version: str) -> Path:
+    """Make an earlier version current again (the current one is archived first)."""
+    import json
+    import os
+    import shutil
+
+    d, src = RUNS / key, RUNS / key / "versions" / version
+    if not (src / "model.joblib").exists() or ".." in version:
+        raise FileNotFoundError(f"no saved version {version!r} for {key}")
+    model = joblib.load(src / "model.joblib")  # refuse to restore a file that cannot be read
+    if (d / "model.joblib").exists():
+        cur = d / "versions" / _stamp(d)
+        if not cur.exists():
+            cur.mkdir(parents=True)
+            for f in ("model.joblib", "metrics.json"):
+                shutil.copy2(d / f, cur / f)
+    tmp = d / "model.joblib.tmp"
+    shutil.copy2(src / "model.joblib", tmp)
+    os.replace(tmp, d / "model.joblib")
+    (d / "metrics.json.tmp").write_text(json.dumps(model.metrics | {"meta": model.meta}, indent=1))
+    os.replace(d / "metrics.json.tmp", d / "metrics.json")
+    return d
+
+
+class ModelUnavailable(RuntimeError):  # noqa: N818
+    """A model file exists but cannot be read, so it must not be used."""
+
+
 def load(key: str) -> TargetModel | None:
+    """The saved model, ``None`` if there is none; raises :class:`ModelUnavailable` if corrupt."""
     p = RUNS / key / "model.joblib"
-    return joblib.load(p) if p.exists() else None
+    if not p.exists():
+        return None
+    try:
+        m = joblib.load(p)
+    except Exception as exc:  # truncated or incompatible file
+        raise ModelUnavailable(
+            f"The saved model for {key} cannot be read ({type(exc).__name__})."
+        ) from exc
+    if not isinstance(m, TargetModel):
+        raise ModelUnavailable(f"The saved model for {key} is not a valid model file.")
+    return m

@@ -41,6 +41,7 @@ app = FastAPI(
 
 class IdentifyIn(BaseModel):
     sequence: str = Field(min_length=1, max_length=20000)
+    chembl_target: str | None = Field(default=None, pattern=r"^CHEMBL[0-9]{1,9}$")
 
 
 KEY = r"^[A-Za-z0-9_]{1,64}$"  # target keys name folders, so they may not contain path characters
@@ -114,7 +115,15 @@ def run_entry(name: str) -> JSONResponse:
 
 @app.post("/api/identify")
 def identify(body: IdentifyIn) -> dict:
-    return service.identify(body.sequence)
+    return service.identify(body.sequence, body.chembl_target)
+
+
+@app.get("/api/identify/{jid}")
+def identify_status(jid: str) -> dict:
+    st = service.identify_status(jid)
+    if st is None:
+        raise HTTPException(404, "No such identification")
+    return st
 
 
 @app.post("/api/jobs")

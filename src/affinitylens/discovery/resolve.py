@@ -1,8 +1,18 @@
-"""Work out which known protein a pasted sequence is, and where its measured data live.
+"""Work out which known protein a pasted sequence is, and which ChEMBL records describe it.
 
-1. Compare with the demonstration targets (MMseqs2, >= 95 % identity over >= 90 % of the sequence).
-2. Otherwise ask the RCSB sequence search for a close protein with a solved structure, read its
-   UniProt accession, and look that accession up in ChEMBL.
+The steps, in order, each reported to the user:
+
+1. *Validate* the text (:mod:`seqinput`): standard amino acids only, nothing repaired silently.
+2. *Compare with the demonstration targets* (MMseqs2).
+3. *Exact match*: UniParc checksum, then the UniProtKB entry (accession, name, organism, reviewed).
+4. *Similarity*: if nothing is identical, NCBI BLAST against Swiss-Prot reports the closest proteins.
+   A close **variant** (>= 95 % identity over >= 90 % of the sequence) may use that protein's
+   measurements, and is labelled as a variant. Anything less similar is reported as information only:
+   sharing part of a sequence does not mean sharing activity, so no data is borrowed.
+5. *ChEMBL target*: every record listing the accession is ranked with its reasons. If exactly one
+   single-protein record of the right organism has binding data it is used; if several remain, the
+   user must choose; the first search result is never picked silently.
+
 A sequence that cannot be tied to a known protein is reported as such; nothing is guessed.
 """
 
@@ -10,105 +20,208 @@ from __future__ import annotations
 
 import copy
 import hashlib
-import json
 import tempfile
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
-from affinitylens.discovery import chembl, sources, targets
+from affinitylens.discovery import blast, chembl, seqinput, sources, targets, uniprot
 
-RCSB_SEARCH = "https://search.rcsb.org/rcsbsearch/v2/query"
-RCSB_ENTITY = "https://data.rcsb.org/rest/v1/core/polymer_entity"
-MIN_LENGTH = 25  # the RCSB sequence search needs at least this many residues
-IDENT, COVER = 0.95, 0.90
+IDENT, COVER = 0.95, 0.90  # a close variant of a known protein
+Say = Callable[[str], None]
 
 
 @dataclass
 class Resolved:
     target: targets.Target | None
     how: str  # plain-language account of how the protein was identified
-    problem: str = ""  # set when it could not be identified
+    problem: str = ""  # set when it could not be identified or used
+    match: dict[str, Any] = field(default_factory=dict)
+    candidates: list[dict[str, Any]] = field(default_factory=list)  # ChEMBL targets, ranked
+    needs_selection: bool = False
+    needs_similarity: bool = False  # nothing identical; a BLAST search is the next step
+    sequence: dict[str, Any] = field(default_factory=dict)
+    warnings: list[str] = field(default_factory=list)
 
 
-def _match_demo(seq: str) -> targets.Target | None:
+def _match_demo(seq: str) -> tuple[targets.Target, float, float] | None:
     demos = targets.load_demos()
     if not demos:
         return None
-    with tempfile.TemporaryDirectory() as tmp:
-        ref = Path(tmp) / "demos.fasta"
-        ref.write_text("".join(f">{d.key}\n{d.sequence}\n" for d in demos))
-        name, ident, cov = targets.best_hit(seq, ref)
-    if name and ident >= IDENT and cov >= COVER:
-        return next(d for d in demos if d.key == name)
-    return None
-
-
-def _rcsb_uniprot(seq: str) -> tuple[str, str] | None:
-    """(UniProt accession, PDB entity) of the closest protein with a solved structure."""
-    query = {
-        "query": {
-            "type": "terminal",
-            "service": "sequence",
-            "parameters": {
-                "evalue_cutoff": 1e-10,
-                "identity_cutoff": 0.9,
-                "sequence_type": "protein",
-                "value": seq,
-            },
-        },
-        "return_type": "polymer_entity",
-        "request_options": {"paginate": {"start": 0, "rows": 5}},
-    }
+    exact = next((d for d in demos if d.sequence == seq), None)
+    if exact is not None:
+        return exact, 1.0, 1.0
     try:
-        js = sources.get_json(RCSB_SEARCH, {"json": json.dumps(query)}, allow_404=True)
-    except sources.SourceError:
+        with tempfile.TemporaryDirectory() as tmp:
+            ref = Path(tmp) / "demos.fasta"
+            ref.write_text("".join(f">{d.key}\n{d.sequence}\n" for d in demos))
+            name, ident, cov = targets.best_hit(seq, ref)
+    except (RuntimeError, OSError):  # MMseqs2 unavailable: the exact UniProt step still works
         return None
-    for hit in (js or {}).get("result_set", []):
-        pdb, _, ent = hit["identifier"].partition("_")
-        try:
-            info = sources.get_json(f"{RCSB_ENTITY}/{pdb}/{ent}")
-        except sources.SourceError:
-            continue
-        ids = (info.get("rcsb_polymer_entity_container_identifiers") or {}).get(
-            "reference_sequence_identifiers"
-        ) or []
-        for r in ids:
-            if r.get("database_name") == "UniProt":
-                return r["database_accession"], hit["identifier"]
+    if name and ident >= IDENT and cov >= COVER:
+        return next(d for d in demos if d.key == name), ident, cov
     return None
 
 
-def identify(raw: str) -> Resolved:
+def _choose_chembl(
+    t: targets.Target, entry: dict[str, Any], select: str | None
+) -> tuple[list[dict[str, Any]], bool, str]:
+    """Rank ChEMBL targets for the accession. Returns (candidates, needs_selection, problem)."""
+    cands = chembl.target_candidates(entry["accession"], entry["organism"])
+    usable = [c for c in cands if c["single_protein"] and c["same_organism"]]
+    withdata = [c for c in usable if sum(c["activity_counts"].values()) > 0]
+    if select:
+        pick = next((c for c in cands if c["chembl_id"] == select.strip().upper()), None)
+        if pick is None or not pick["single_protein"]:
+            return cands, False, f"{select} is not a single-protein ChEMBL target for this protein."
+        t.chembl_target = pick["chembl_id"]
+        return cands, False, ""
+    if not usable:
+        why = (
+            "ChEMBL lists this protein only as part of a complex or family, which cannot "
+            "describe one sequence."
+            if cands
+            else "ChEMBL has no target record for this protein."
+        )
+        return cands, False, why + " It cannot be screened."
+    if not withdata:
+        return cands, False, "ChEMBL has no exact binding measurements for this protein."
+    if len(withdata) == 1:
+        t.chembl_target = withdata[0]["chembl_id"]
+        return cands, False, ""
+    return cands, True, ""
+
+
+def identify(
+    raw: str,
+    *,
+    similarity: bool = True,
+    chembl_target: str | None = None,
+    say: Say | None = None,
+) -> Resolved:
+    note = say or (lambda m: None)
     try:
-        seq = targets.clean_sequence(raw)
-    except targets.SequenceError as exc:
+        parsed = seqinput.parse(raw)
+    except seqinput.SequenceError as exc:
         return Resolved(None, "", str(exc))
+    seq = parsed.sequence
+    base = {"sequence": parsed.public(), "warnings": list(parsed.notes)}
+    note("Comparing with the verified demonstration targets")
     demo = _match_demo(seq)
     if demo is not None:
-        t = copy.copy(demo)
-        return Resolved(t, f"Matches {t.name} ({t.accession}) in the verified target list.")
-    if len(seq) < MIN_LENGTH:
-        return Resolved(None, "", f"The sequence is too short to identify (under {MIN_LENGTH}).")
-    hit = _rcsb_uniprot(seq)
-    if hit is None:
+        d, ident, cov = demo
+        t = copy.copy(d)
+        label = "exact" if ident == 1.0 and cov == 1.0 else "variant"
+        t.identification = {"status": "demo", "identity": ident, "coverage": cov}
+        how = f"Matches {t.name} ({t.accession}) in the verified target list" + (
+            "." if label == "exact" else f" (a variant: {ident:.0%} identity over {cov:.0%})."
+        )
+        match = {"status": "demo", "accession": t.accession, "name": t.name,
+                 "organism": t.organism, "identity": ident, "coverage": cov, "reviewed": True}  # fmt: skip
+        return Resolved(t, how, match=match, **base)
+
+    note("Looking for an identical sequence in UniProt")
+    try:
+        accs = uniprot.exact_accessions(seq)
+    except sources.SourceError as exc:
+        return Resolved(
+            None, "", f"UniProt could not be reached ({exc}). Try again in a moment.", **base
+        )
+    match: dict[str, Any]
+    if accs:
+        entries = []
+        for a in accs[:5]:
+            try:
+                entries.append(uniprot.entry(a))
+            except (sources.SourceError, KeyError):
+                continue
+        entries.sort(key=lambda e: (not e["reviewed"], e["accession"]))
+        if entries:
+            e = entries[0]
+            match = {
+                "status": "exact", "accession": e["accession"], "name": e["name"],
+                "organism": e["organism"], "reviewed": e["reviewed"], "identity": 1.0,
+                "coverage": 1.0, "function": e["function"], "n_structures": e["n_structures"],
+                "also_identical": [x["accession"] for x in entries[1:]],
+            }  # fmt: skip
+            how = (
+                f"Identical to UniProt {e['accession']}: {e['name']} ({e['organism']}), "
+                f"{'reviewed' if e['reviewed'] else 'unreviewed'}."
+            )
+            return _finish(raw, seq, e, match, how, chembl_target, base, note)
+    if not similarity:
+        return Resolved(
+            None, "No identical sequence was found in UniProt.", match={"status": "none"},
+            needs_similarity=True, **base,
+        )  # fmt: skip
+
+    note("No identical sequence. Searching for similar proteins (NCBI BLAST, a few minutes)")
+    try:
+        hits = blast.search(seq, say=note)
+    except sources.SourceError as exc:
+        return Resolved(
+            None, "", f"No identical protein, and the similarity search failed: {exc}",
+            match={"status": "search_failed"}, **base,
+        )  # fmt: skip
+    if not hits:
+        return Resolved(
+            None, "",
+            "No similar protein was found in Swiss-Prot. Nothing was guessed, and without a "
+            "known protein there are no measurements to learn from.",
+            match={"status": "none", "hits": []}, **base,
+        )  # fmt: skip
+    top = hits[0]
+    match = {"status": "similar", "hits": hits, **{k: top[k] for k in (
+        "accession", "organism", "identity", "coverage", "evalue", "alignment_length")}}  # fmt: skip
+    match["name"] = top["title"]
+    if top["identity"] < IDENT or top["coverage"] < COVER:
         return Resolved(
             None,
-            "",
-            "This sequence could not be matched to a known protein with a solved structure, so "
-            "there is no measured data to learn from. Nothing was guessed.",
-        )
-    acc, ent = hit
-    try:
-        t = targets.target_from_uniprot(acc, key=acc.lower())
-        found = chembl.targets_for_accession(acc)
-    except (targets.SequenceError, sources.SourceError) as exc:
-        return Resolved(None, "", f"Found {acc}, but could not read its records: {exc}")
-    if not found:
-        return Resolved(
-            t, f"Identified as {t.name} ({acc}) via structure {ent}.",
-            "ChEMBL has no measured compounds for this protein, so it cannot be screened.",
+            f"Closest known protein: {top['title']} ({top['accession']}, {top['organism']}), "
+            f"{top['identity']:.0%} identical over {top['coverage']:.0%} of your sequence "
+            f"(E-value {top['evalue']:.1g}).",
+            "A similar protein is not the same protein: similar sequences can behave very "
+            "differently, so its measurements are not borrowed. Only identical sequences or "
+            f"close variants (at least {IDENT:.0%} identity over {COVER:.0%} of the sequence) can be used.",
+            match=match, **base,
         )  # fmt: skip
-    t.chembl_target = found[0]["target_chembl_id"]
-    t.notes.append("pdb:" + ent.partition("_")[0])
-    t.sequence_sha256 = hashlib.sha256(t.sequence.encode()).hexdigest()
-    return Resolved(t, f"Identified as {t.name} ({acc}) from the closest solved structure, {ent}.")
+    try:
+        e = uniprot.entry(top["accession"])
+    except (sources.SourceError, KeyError) as exc:
+        return Resolved(None, "", f"Found {top['accession']} but could not read it: {exc}", match=match, **base)  # fmt: skip
+    base["warnings"].append(
+        f"Your sequence is a variant of {e['accession']} ({top['identity']:.0%} identity). "
+        "Measurements for the reference protein are used; they may not describe your variant."
+    )
+    how = (
+        f"Close variant of UniProt {e['accession']}: {e['name']} ({e['organism']}); "
+        f"{top['identity']:.0%} identical over {top['coverage']:.0%} of your sequence."
+    )
+    match |= {
+        "reviewed": e["reviewed"],
+        "function": e["function"],
+        "n_structures": e["n_structures"],
+    }
+    return _finish(raw, seq, e, match, how, chembl_target, base, note)
+
+
+def _finish(
+    raw: str, seq: str, e: dict[str, Any], match: dict[str, Any], how: str,
+    select: str | None, base: dict[str, Any], note: Say,
+) -> Resolved:  # fmt: skip
+    note("Finding the ChEMBL target record")
+    try:
+        t = targets.target_from_uniprot(e["accession"], key=e["accession"].lower())
+        cands, needs_sel, problem = _choose_chembl(t, e, select)
+    except (targets.SequenceError, sources.SourceError) as exc:
+        return Resolved(None, how, f"Found {e['accession']}, but could not read its records: {exc}", match=match, **base)  # fmt: skip
+    t.identification = {
+        k: match.get(k)
+        for k in ("status", "accession", "identity", "coverage", "evalue", "reviewed")
+    } | {"input_sha256": hashlib.sha256(seq.encode()).hexdigest()}
+    if e["pdb"]:
+        t.notes.append("pdb:" + e["pdb"][0])
+    if needs_sel:
+        return Resolved(None, how, "", match=match, candidates=cands, needs_selection=True, **base)
+    return Resolved(t, how, problem, match=match, candidates=cands, **base)

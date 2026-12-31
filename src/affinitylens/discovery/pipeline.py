@@ -13,7 +13,15 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from affinitylens.discovery import chemcheck, generate, novelty, rank, support, targetmodel
+from affinitylens.discovery import (
+    chemcheck,
+    eligibility,
+    generate,
+    novelty,
+    rank,
+    support,
+    targetmodel,
+)
 from affinitylens.discovery.sources import ROOT
 from affinitylens.discovery.targets import Support, Target, assess_support
 
@@ -183,25 +191,46 @@ def run(
         1,
         f"{len(data)} compounds with exact {rep['measurement']} values (ChEMBL biochemical assays)",
         t0,
-        **rep,
+        **{k: v for k, v in rep.items() if not isinstance(v, (dict, list))},
     )
-    if len(data) < 150:
+    elig = rep.get("eligibility") or eligibility.assess(
+        eligibility.quality(data, rep), rep.get("measurement")
+    )
+    if not elig["eligible"]:
         return stop(
-            2,
-            f"Only {len(data)} measured compounds. At least 150 are needed to train and validate a model.",
+            2, "The measured data cannot support a validated model. " + " ".join(elig["reasons"])
         )
 
     # 2. model
     t0 = time.perf_counter()
     say(2, STAGES[2], "running")
-    model = targetmodel.load(target.key)
+    try:
+        model = targetmodel.load(target.key)
+    except targetmodel.ModelUnavailable as exc:
+        log.warning("%s; it will be rebuilt", exc)
+        model = None
     recorded = (model.meta.get("provenance") or {}).get("data_sha256") if model else None
     stale = model is not None and (
         model.meta.get("n_compounds") != len(data)
         or (recorded is not None and recorded != targetmodel.data_hash(data))
     )
     if model is None or stale:
-        model = targetmodel.train(data, key=target.key, seed=cfg.seed)
+        say(
+            2,
+            STAGES[2],
+            f"Training and validating a new model on {len(data)} compounds (5-fold, by scaffold)",
+        )
+        model = targetmodel.train(
+            data, key=target.key, seed=cfg.seed,
+            info={
+                "accession": target.accession, "chembl_target": target.chembl_target,
+                "organism": target.organism, "endpoint": rep.get("measurement"),
+                "endpoint_definition": rep.get("endpoint_definition"),
+                "dataset_sha256": rep.get("dataset_sha256"),
+                "chembl_release": rep.get("chembl_release"),
+                "identification": target.identification,
+            },
+        )  # fmt: skip
         model.meta["n_compounds"] = len(data)
         targetmodel.save(model, target.key)
     res.model_metrics = model.metrics

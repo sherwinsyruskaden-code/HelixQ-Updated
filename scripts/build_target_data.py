@@ -16,7 +16,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
 
 
 def build(t: targets.Target) -> None:
-    _, report = evidence.build(t, print)
+    _, report = evidence.build(t, print, refresh=True)
     print(t.key, report)
 
 

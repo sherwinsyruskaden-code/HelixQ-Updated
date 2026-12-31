@@ -14,7 +14,9 @@ from affinitylens.discovery import sources
 
 log = logging.getLogger(__name__)
 API = "https://www.ebi.ac.uk/chembl/api/data"
-TYPES = ("IC50", "Ki")
+TYPES = ("IC50", "Ki", "Kd")  # binding endpoints; functional EC50 is deliberately not used
+MIN_ASSAY_CONFIDENCE = 8  # ChEMBL confidence 8-9: a single protein target is assigned directly
+ORGANISM_FIELD = "target_organism"
 
 
 def targets_for_accession(accession: str) -> list[dict[str, Any]]:
@@ -40,6 +42,93 @@ def _filters(target: str, std_type: str) -> dict[str, Any]:
         "pchembl_value__isnull": "false",
         "assay_type": "B",
     }
+
+
+def count_assays(target: str, *, min_confidence: int | None = None) -> int:
+    """Binding (type B) assays recorded for the target, optionally only the confident ones."""
+    params: dict[str, Any] = {"target_chembl_id": target, "assay_type": "B", "limit": 1}
+    if min_confidence is not None:
+        params["confidence_score__gte"] = min_confidence
+    return int(sources.get_json(f"{API}/assay.json", params)["page_meta"]["total_count"])
+
+
+def confident_assays(target: str, min_confidence: int = MIN_ASSAY_CONFIDENCE) -> set[str]:
+    """Ids of binding assays whose ChEMBL confidence score is at least ``min_confidence``."""
+    ids: set[str] = set()
+    offset = 0
+    while True:
+        js = sources.get_json(
+            f"{API}/assay.json",
+            {
+                "target_chembl_id": target,
+                "assay_type": "B",
+                "limit": 1000,
+                "offset": offset,
+                "confidence_score__gte": min_confidence,
+            },
+            retries=6,
+            timeout=180,
+        )
+        ids |= {a["assay_chembl_id"] for a in js.get("assays", [])}
+        if not js["page_meta"].get("next"):
+            return ids
+        offset += 1000
+
+
+def chembl_release() -> str:
+    try:
+        return str(sources.get_json(f"{API}/status.json", cache=False).get("chembl_db_version", ""))
+    except sources.SourceError:
+        return ""
+
+
+def target_candidates(accession: str, organism: str = "") -> list[dict[str, Any]]:
+    """Every ChEMBL target that lists this UniProt accession, ranked with the reasons shown.
+
+    ChEMBL separates single proteins from complexes, families and chimeras; only a single protein
+    of the right organism, with confidently assigned binding assays, can describe one sequence.
+    """
+    js = sources.get_json(
+        f"{API}/target.json", {"target_components__accession": accession, "limit": 20}
+    )
+    out = []
+    for t in js.get("targets", []):
+        comps = [c.get("accession") for c in t.get("target_components", [])]
+        single = t.get("target_type") == "SINGLE PROTEIN" and comps == [accession]
+        same_org = not organism or (t.get("organism") or "").lower() == organism.lower()
+        cid = t["target_chembl_id"]
+        reasons, score = [], 0.0
+        if single:
+            score += 100
+            reasons.append("single protein, this accession only")
+        else:
+            reasons.append(f"{t.get('target_type', '?').lower()}: not one protein")
+        if same_org:
+            score += 20
+        else:
+            reasons.append(f"organism differs ({t.get('organism')})")
+        n_all = n_conf = 0
+        counts: dict[str, int] = {}
+        if single and same_org:
+            n_all, n_conf = (
+                count_assays(cid),
+                count_assays(cid, min_confidence=MIN_ASSAY_CONFIDENCE),
+            )
+            counts = {k: count_activities(cid, k) for k in TYPES}
+            score += min(50.0, 10.0 * len(str(sum(counts.values()))))
+            reasons.append(
+                f"{n_conf} of {n_all} binding assays have confidence >= {MIN_ASSAY_CONFIDENCE}; "
+                f"{sum(counts.values())} exact binding records"
+            )
+        out.append(
+            {
+                "chembl_id": cid, "name": t.get("pref_name"), "organism": t.get("organism"),
+                "type": t.get("target_type"), "components": comps, "single_protein": single,
+                "same_organism": same_org, "assays": n_all, "confident_assays": n_conf,
+                "activity_counts": counts, "score": round(score, 1), "reasons": reasons,
+            }
+        )  # fmt: skip
+    return sorted(out, key=lambda c: -c["score"])
 
 
 def best_type(target: str) -> tuple[str, dict[str, int]]:

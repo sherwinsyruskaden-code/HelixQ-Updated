@@ -19,7 +19,8 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
-from affinitylens.discovery import sources
+from affinitylens.discovery import seqinput, sources
+from affinitylens.discovery.seqinput import SequenceError
 
 HERE = Path(__file__).resolve().parent
 VERIFIED = HERE / "verified_targets.json"
@@ -76,24 +77,12 @@ DEMO_SPECS: list[dict[str, Any]] = [
 ]
 
 
-class SequenceError(ValueError):
-    """The sequence cannot be used; the message is safe to show."""
-
-
 def clean_sequence(text: str) -> str:
-    """Accept plain or FASTA text; return an upper-case sequence of standard residues."""
-    lines = [ln.strip() for ln in text.strip().splitlines() if not ln.strip().startswith(">")]
-    seq = re.sub(r"\s+", "", "".join(lines)).upper()
-    if not seq:
-        raise SequenceError("Enter an amino-acid sequence (plain text or FASTA).")
-    bad = sorted(set(seq) - STANDARD)
-    if bad:
-        raise SequenceError(
-            f"Unsupported letters: {''.join(bad)}. Use the 20 standard amino-acid letters."
-        )
-    if not MIN_LEN <= len(seq) <= MAX_LEN:
-        raise SequenceError(f"Length must be {MIN_LEN} to {MAX_LEN} residues (got {len(seq)}).")
-    return seq
+    """Accept plain or FASTA text; return an upper-case sequence of standard residues.
+
+    The rules (and what is reported rather than repaired) are in :mod:`seqinput`.
+    """
+    return seqinput.parse(text).sequence
 
 
 @dataclass
@@ -115,6 +104,7 @@ class Target:
     assay_exclude: str | None = None
     verified: bool = True
     notes: list[str] = field(default_factory=list)
+    identification: dict[str, Any] = field(default_factory=dict)  # how a custom protein was matched
 
     @property
     def length(self) -> int:

@@ -21,3 +21,19 @@ export function supportBanner(s) {
   if (!s || s.tier === "validated") return "";
   return `<p class="msg bad"><b>${esc(s.label)}.</b> ${esc(s.summary)}</p>`;
 }
+
+/** Where the model came from and how it performed on held-out scaffolds (a collapsible block). */
+export function provenancePanel(s, unit) {
+  const m = s && s.model, d = s && s.dataset;
+  if (!m && !d) return "";
+  const v = m?.versions || {};
+  const base = m && m.rmse != null
+    ? `RMSE ${f2(m.rmse)} (predicting the mean: ${f2(m.rmse_train_mean_baseline)}; copying the nearest measured compound: ${f2(m.rmse_nearest_neighbour_baseline)}). ${m.beats_nearest_neighbour ? "The model is better than copying the nearest compound." : "The model is not clearly better than copying the nearest measured compound."}`
+    : "";
+  const bins = (m?.performance_by_similarity || []).map((b) => `<tr><th scope="row">${b.similarity}</th><td>${b.n}</td><td>${f2(b.mae)}</td><td>${f2(b.rmse)}</td><td>${Math.round(b.coverage * 100)} %</td></tr>`).join("");
+  return `<details class="reli" style="margin-top:22px"><summary><b>Model and data provenance</b></summary>
+    ${d ? `<p><b>Dataset.</b> ${esc(d.measurement || "")} measurements, ${d.compounds ?? "?"} compounds from ${d.records_raw ?? "?"} ChEMBL records, retrieved ${esc((d.retrieved_at || "").slice(0, 10))} (ChEMBL ${esc(String(d.chembl_release || "n/a"))}). Hash ${esc((d.dataset_sha256 || "").slice(0, 12))}. ${esc(d.endpoint_definition || "")}</p>` : ""}
+    ${m ? `<p><b>Model.</b> Five-member XGBoost ensemble, trained ${esc((m.trained_at || "").slice(0, 10))}${m.recorded_after_training ? " (provenance recorded after training)" : ""}; seed ${m.seed}; RDKit ${esc(v.rdkit || "")}, XGBoost ${esc(v.xgboost || "")}; code ${esc(m.code_commit || "n/a")}.</p>
+    <p><b>Held-out check (grouped by scaffold).</b> Spearman ${f2(m.spearman)}, MAE ${f2(m.mae)}, R&sup2; ${f2(m.r2)}. ${base}</p>
+    ${bins ? `<table class="dtable"><thead><tr><th scope="col">Similarity to training</th><th scope="col">n</th><th scope="col">MAE (${esc(unit)})</th><th scope="col">RMSE</th><th scope="col">Interval coverage</th></tr></thead><tbody>${bins}</tbody></table><p class="hint">Error rises as compounds become less similar to the measured ones. Coverage is the share of held-out compounds inside the stated interval.</p>` : ""}` : ""}</details>`;
+}

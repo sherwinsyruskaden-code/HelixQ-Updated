@@ -17,12 +17,14 @@ import pandas as pd
 
 from affinitylens.api import jobstore
 from affinitylens.discovery import (
+    chembl,
     chemcheck,
     evidence,
     pipeline,
     protein,
     rank,
     resolve,
+    sources,
     structures,
     support,
     targetmodel,
@@ -34,9 +36,10 @@ from affinitylens.ui import chem, viewer
 RUNS = pipeline.OUT
 METRIC_KEYS = (
     "conformal_half_width_90_in_domain", "conformal_half_width_90_out_of_domain", "n_compounds", "spearman", "spearman_ci", "rmse", "rmse_ci", "rmse_train_mean_baseline",
-    "rmse_nearest_neighbour_baseline", "beats_nearest_neighbour", "status",
+    "rmse_nearest_neighbour_baseline", "beats_nearest_neighbour", "status", "mae", "r2", "pearson",
+    "mae_nearest_neighbour_baseline", "mae_train_mean_baseline", "performance_by_similarity",
 )  # fmt: skip
-ENTRY_VERSION = 5  # bump when the shape of entry() changes so stale caches are ignored
+ENTRY_VERSION = 6  # bump when the shape of entry() changes so stale caches are ignored
 _lock = threading.Lock()
 _save_lock = threading.Lock()
 _conf_cache: dict[str, dict | None] = {}
@@ -307,10 +310,16 @@ def recheck_novelty(
 
 
 # ---------------------------------------------------------------- identify and predict
-def identify(raw: str) -> dict[str, Any]:
-    found = resolve.identify(raw)
+_idjobs: dict[str, dict[str, Any]] = {}  # similarity searches (BLAST takes minutes)
+
+
+def _identity_card(found: resolve.Resolved) -> dict[str, Any]:
     t = found.target
-    out: dict[str, Any] = {"how": found.how, "problem": found.problem, "target": None}
+    out: dict[str, Any] = {
+        "how": found.how, "problem": found.problem, "target": None, "sequence": found.sequence,
+        "match": found.match, "candidates": found.candidates, "warnings": found.warnings,
+        "needs_selection": found.needs_selection, "needs_similarity": found.needs_similarity,
+    }  # fmt: skip
     if t is not None:
         tid = uuid.uuid4().hex[:10]
         remember(tid, t)
@@ -321,11 +330,55 @@ def identify(raw: str) -> dict[str, Any]:
             "chembl": t.chembl_target, "demo": demo is not None,
             "has_data": evidence.available(t), "profile": protein.profile(t.sequence),
             "saved_run": (newest_run(t.key).name if newest_run(t.key) else None),
-            "support": support.assess(t),
+            "support": support.assess(t), "preview": _preview(t),
         }  # fmt: skip
     else:
-        out["support"] = support.assess(None, found.problem)
+        out["support"] = support.assess(None, found.problem or found.how)
     return out
+
+
+def _preview(t: targets.Target) -> dict[str, Any] | None:
+    """How much exact binding data ChEMBL holds, before anything is downloaded."""
+    if not t.chembl_target or evidence.available(t):
+        return None
+    try:
+        std, counts = chembl.best_type(t.chembl_target)
+    except sources.SourceError as exc:
+        return {"error": f"ChEMBL did not answer ({exc}). Try again."}
+    return {
+        "endpoint": std, "counts": counts, "n_records": counts[std],
+        "note": "Exact binding records before cleaning; duplicates and low-confidence assays are removed later.",
+    }  # fmt: skip
+
+
+def identify(raw: str, chembl_target: str | None = None) -> dict[str, Any]:
+    """Validate and identify a pasted protein. Slow similarity searches run in the background."""
+    found = resolve.identify(raw, similarity=False, chembl_target=chembl_target)
+    if not found.needs_similarity:
+        return _identity_card(found)
+    jid = uuid.uuid4().hex[:10]
+    _idjobs[jid] = {"state": "running", "message": "Starting the similarity search", "result": None}
+    while len(_idjobs) > 50:
+        _idjobs.pop(next(iter(_idjobs)))
+
+    def work() -> None:
+        def say(m: str) -> None:
+            _idjobs[jid]["message"] = m
+
+        try:
+            res = resolve.identify(raw, similarity=True, chembl_target=chembl_target, say=say)
+            _idjobs[jid] |= {"state": "done", "result": _identity_card(res)}
+        except Exception as exc:  # shown to the user
+            _idjobs[jid] |= {"state": "error", "message": f"{type(exc).__name__}: {exc}"}
+
+    threading.Thread(target=work, daemon=True).start()
+    card = _identity_card(found)
+    card["pending"] = jid
+    return card
+
+
+def identify_status(jid: str) -> dict[str, Any] | None:
+    return _idjobs.get(jid)
 
 
 def remember(tid: str, t: targets.Target, limit: int = 200) -> None:
@@ -342,26 +395,43 @@ def _support_for(key: str) -> dict[str, Any] | None:
 
 
 def predict(target_key: str, smiles: str) -> dict[str, Any]:
+    """Predict one molecule, or refuse with the reason. Exploratory models are labelled as such."""
     from rdkit import Chem
 
     smiles = smiles.strip()
     mol = Chem.MolFromSmiles(smiles) if smiles else None
     if mol is None:
         return {"error": "That is not a valid SMILES string."}
-    model = targetmodel.load(target_key)
+    try:
+        model = targetmodel.load(target_key)
+    except targetmodel.ModelUnavailable as exc:
+        return {"error": f"{exc} Rebuild the model before using it.", "refused": True}
     if model is None:
-        return {"error": "There is no trained model for this target yet."}
+        return {"error": "There is no trained model for this target yet.", "refused": True}
+    sup = _support_for(target_key)
+    if sup is not None and sup["tier"] in ("insufficient_data", "no_model", "unresolved"):
+        return {
+            "error": f"No prediction is given: {sup['summary']}",
+            "refused": True,
+            "support": sup,
+        }
     canon = Chem.MolToSmiles(mol)
     p = model.predict([canon]).iloc[0]
     chk = chemcheck.assess(canon)
+    exploratory = sup is None or sup["tier"] != "validated"
     return {
         "smiles": canon, "pred": round(float(p.pred), 2), "low": round(float(p.low), 2),
         "high": round(float(p.high), 2), "spread": round(float(p.spread), 3),
         "nearest_training_similarity": round(float(p.nearest_training_similarity), 2),
-        "half_width": round(float(p.half_width), 2), "support": _support_for(target_key),
+        "half_width": round(float(p.half_width), 2), "support": sup,
+        "exploratory": exploratory, "interval_clipped": bool(p.interval_clipped),
         "nearest_measured": _measured(p), "in_domain": bool(p.in_domain), "feasibility": chk.get("feasibility"),
         "warnings": list(chk.get("warnings") or []), "qed": _num(pd.Series(chk), "qed"),
         "sa": _num(pd.Series(chk), "sa_score"), "mw": _num(pd.Series(chk), "mol_weight", 0),
+        "provenance": {
+            k: (model.meta.get("provenance") or {}).get(k)
+            for k in ("data_sha256", "trained_at", "recorded_at", "n_compounds", "target_info")
+        },
         "svg": chem.depiction_svg(canon, (360, 260)), "conformer": viewer.build_molecule(canon, n_confs=3),
     }  # fmt: skip
 
@@ -437,9 +507,32 @@ def cancel_job(job_id: str) -> dict[str, Any] | None:
     return j.public()
 
 
+MIN_FREE_MB = 2500  # training needs a few GB; refuse rather than push the laptop into swap
+
+
+def free_memory_mb() -> float | None:
+    try:
+        for ln in Path("/proc/meminfo").read_text().splitlines():
+            if ln.startswith("MemAvailable:"):
+                return int(ln.split()[1]) / 1024
+    except OSError:
+        pass
+    return None
+
+
 def start_job(target: targets.Target, cfg: pipeline.DiscoveryConfig) -> Job:
-    if any(j.state in ("queued", "running") for j in JOBS.values()):
+    active = [j for j in JOBS.values() if j.state in ("queued", "running")]
+    same = next((j for j in active if j.target.key == target.key), None)
+    if same is not None:
+        return same  # a duplicate request joins the running job instead of starting another
+    if active:
         raise RuntimeError("A search is already running. Wait for it to finish.")
+    free = free_memory_mb()
+    if free is not None and free < MIN_FREE_MB:
+        raise RuntimeError(
+            f"Only {free:.0f} MB of memory is free (at least {MIN_FREE_MB} MB are needed to train "
+            "a model). Close other programs and try again."
+        )
     job = Job(uuid.uuid4().hex[:10], target)
     JOBS[job.id] = job
     job.save()

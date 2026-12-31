@@ -1,21 +1,7 @@
 import { D, T, f1, f2, nf, esc } from "./charts.js";
 import { state, setTarget, $, $$, reduce, arrow } from "./core.js";
 import { runLive, api } from "./live.js";
-
-const AA = "ACDEFGHIKLMNPQRSTVWYXBZUO";
-const MASS = { A: 71.079, R: 156.188, N: 114.104, D: 115.089, C: 103.145, E: 129.116, Q: 128.131, G: 57.052, H: 137.141, I: 113.160, L: 113.160, K: 128.174, M: 131.193, F: 147.177, P: 97.117, S: 87.078, T: 101.105, W: 186.213, Y: 163.176, V: 99.133 };
-
-export function checkSequence(raw) {
-  const lines = raw.split(/\r?\n/).filter((l) => !l.startsWith(">"));
-  const seq = lines.join("").replace(/[\s\d*-]/g, "").toUpperCase();
-  if (!seq) return { ok: false, msg: "" };
-  const bad = [...new Set([...seq].filter((c) => !AA.includes(c)))];
-  if (bad.length) return { ok: false, msg: `Letters that are not amino acids: ${bad.join(", ")}. Use the one-letter codes (A, C, D, E, F, G, H, I, K, L, M, N, P, Q, R, S, T, V, W, Y).` };
-  if (seq.length < 20) return { ok: false, msg: `Too short (${seq.length} residues). A sequence needs at least 20.` };
-  if (seq.length > 5000) return { ok: false, msg: `Too long (${nf(seq.length)} residues). The limit is 5,000.` };
-  const mass = [...seq].reduce((a, c) => a + (MASS[c] || 110), 18.015) / 1000;
-  return { ok: true, seq, len: seq.length, mass };
-}
+import { checkSequence, identify as identifyProtein, renderIdentity } from "./identify.js";
 
 function stepsFor(t) {
   const S = (n) => t.stages.find((s) => s.stage.startsWith(n));
@@ -61,7 +47,7 @@ export function discover(key) {
       <label class="paste__h" for="seq">Paste a protein sequence</label>
       <textarea class="seq seq--big" id="seq" rows="6" spellcheck="false" placeholder="&gt;optional FASTA header&#10;MKTAYIAKQRQISFVKSHFSRQ..." aria-describedby="seqmsg"></textarea>
       <p class="msg" id="seqmsg" role="status"></p>
-      <div class="identrow"><button class="btn btn--sm" id="ident" type="button" disabled>Identify the protein</button></div>
+      <div class="identrow"><button class="btn btn--sm" id="ident" type="button" disabled>Identify the protein</button> <label class="btn btn--sm btn--ghost" for="fasta">Upload a FASTA file</label><input id="fasta" type="file" accept=".fa,.fasta,.faa,.txt,text/plain" hidden></div>
       <div id="identOut" class="identout" aria-live="polite"></div>
     </div>
     <p class="k" style="margin:30px 0 10px">Or choose a target</p>
@@ -172,22 +158,38 @@ export function discover(key) {
       msg.className = "msg ok"; msg.textContent = `Valid sequence: ${nf(c.len)} residues, about ${(c.mass).toFixed(1)} kDa (average residue masses).`;
       $("#facts", root).innerHTML = `<dl class="facts"><dt>Input</dt><dd>Pasted sequence, ${nf(c.len)} residues</dd><dt>Approx. mass</dt><dd>${c.mass.toFixed(1)} kDa</dd><dt>Identification</dt><dd>Not done yet</dd></dl><p class="note" style="margin-top:12px">Press Identify the protein to match it to a known target and see what data supports it.</p>`;
       ident.disabled = false; identTarget = null; identOut.innerHTML = ""; go.disabled = true;
-      gonote.textContent = "Identify the protein first. It is matched against known proteins with solved structures.";
+      gonote.textContent = "Identify the protein first. It is matched to UniProt, then to its ChEMBL record.";
     });
     rp.addEventListener("click", () => { if (!custom) run(); });
-    ident.addEventListener("click", async () => {
-      ident.disabled = true; identOut.innerHTML = `<p class="note">Identifying. This takes about a minute.</p>`;
+    const fasta = $("#fasta", root);
+    fasta.addEventListener("change", async () => {
+      const f = fasta.files[0];
+      if (!f) return;
+      if (f.size > 200000) { msg.className = "msg bad"; msg.textContent = "That file is too large for a protein sequence (limit 200 KB)."; return; }
+      seqEl.value = await f.text();
+      seqEl.dispatchEvent(new Event("input"));
+      fasta.value = "";
+    });
+    const showIdentity = (r) => {
+      renderIdentity(identOut, r, { again: (id) => runIdentify(id) });
+      const t = r.target;
+      identTarget = t || null;
+      const sup = t && t.support;
+      go.disabled = !t || !!r.problem || !sup.can_run;
+      gonote.textContent = !t ? "" : sup.state === "validated" ? "Ready. A validated model exists for this protein; the search takes several minutes."
+        : sup.can_run ? "Measured data will be downloaded and a model trained and checked first (20 minutes or more). Results stay labelled exploratory unless the model passes validation."
+        : "This protein cannot be screened: " + sup.summary;
+    };
+    async function runIdentify(chemblId) {
+      ident.disabled = true; go.disabled = true;
+      identOut.innerHTML = `<p class="note" id="identMsg">Checking the sequence and looking for an identical protein in UniProt.</p>`;
       try {
-        const r = await api("/api/identify", { sequence: seqEl.value });
-        if (!r.target) { identOut.innerHTML = `<p class="msg bad">${esc(r.problem)}</p>`; ident.disabled = false; return; }
-        const t = r.target, p = t.profile;
-        identTarget = t;
-        identOut.innerHTML = `<div class="idcard"><b>${esc(t.name)}</b><dl class="facts"><dt>Organism</dt><dd>${esc(t.organism)}</dd><dt>UniProt</dt><dd>${esc(t.accession)}${t.chembl ? " &middot; ChEMBL " + esc(t.chembl) : ""}</dd><dt>Sequence</dt><dd>${t.length} residues &middot; ${(p.mass_kda ?? 0).toFixed(1)} kDa</dd><dt>Data</dt><dd>${t.demo ? "Verified demonstration target." : t.has_data ? "Measured compounds already downloaded." : "Measured compounds will be downloaded from ChEMBL first. This can take 20 minutes or more."}</dd></dl><p class="msg ${t.support.tier === 'validated' ? 'ok' : 'bad'}"><b>${esc(t.support.label)}.</b> ${esc(t.support.summary)} The sequence only identifies the protein; the model predicts from chemical structure.</p><ul class="checks">${t.support.checks.map((c) => `<li>${c.warn ? "Caution" : c.ok === true ? "Pass" : c.ok === false ? "Fail" : "Pending"}: <b>${esc(c.check)}</b>. ${esc(c.detail)}</li>`).join("")}</ul><p class="note">${esc(r.how)}</p>${r.problem ? `<p class="msg bad">${esc(r.problem)}</p>` : ""}</div>`;
-        go.disabled = !!r.problem || !t.support.can_run;
-        gonote.textContent = r.problem ? "" : "Ready. The search runs for real, so it takes several minutes.";
+        const r = await identifyProtein(seqEl.value, chemblId, (m) => { const el = $("#identMsg", root); if (el) el.textContent = m; });
+        showIdentity(r);
       } catch (e) { identOut.innerHTML = `<p class="msg bad">${esc(e.message)}</p>`; }
       ident.disabled = false;
-    });
+    }
+    ident.addEventListener("click", () => runIdentify(null));
     const cancelBtn = $("#cancel", root);
     const onJob = (j) => { cancelBtn.hidden = !(j.state === "running" || j.state === "queued") || j.cancel_requested; cancelBtn.dataset.id = j.id; };
     cancelBtn.addEventListener("click", async () => { cancelBtn.disabled = true; try { await api(`/api/jobs/${cancelBtn.dataset.id}/cancel`, {}); } catch (e) { /* already finished */ } cancelBtn.disabled = false; });

@@ -64,8 +64,12 @@ def test_cancel_stops_a_job_at_its_next_progress_report(monkeypatch) -> None:
     monkeypatch.setattr(evidence, "available", lambda tt: True)
     monkeypatch.setattr(pipeline, "run", fake_run)
     job = service.start_job(t, pipeline.DiscoveryConfig())
+    assert service.start_job(t, pipeline.DiscoveryConfig()) is job  # same target: joins the job
+    other = targets.Target(
+        key="k2", disease="d", name="n2", organism="o", accession="B", sequence="M" * 30
+    )
     with pytest.raises(RuntimeError):  # one job at a time
-        service.start_job(t, pipeline.DiscoveryConfig())
+        service.start_job(other, pipeline.DiscoveryConfig())
     assert service.cancel_job(job.id)["cancel_requested"]
     gate["go"] = True
     for _ in range(200):

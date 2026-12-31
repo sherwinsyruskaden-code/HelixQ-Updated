@@ -130,3 +130,108 @@ def test_identification_store_is_bounded() -> None:
     for i in range(260):
         service.remember(f"id{i}", t)
     assert len(service._ident) == 200 and "id259" in service._ident and "id0" not in service._ident
+
+
+def test_identify_flow_and_background_similarity(monkeypatch) -> None:
+    """A sequence with no identical entry starts a background search; its result is polled."""
+    from affinitylens.discovery import resolve
+
+    seq = "MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQAPIL"
+    calls = []
+
+    def fake(raw, *, similarity=True, chembl_target=None, say=None):
+        calls.append(similarity)
+        if not similarity:
+            return resolve.Resolved(
+                None, "none identical", needs_similarity=True, match={"status": "none"}
+            )
+        say and say("waiting for NCBI")
+        return resolve.Resolved(
+            None,
+            "Closest known protein: X",
+            "A similar protein is not the same protein.",
+            match={"status": "similar", "identity": 0.5, "coverage": 0.9, "evalue": 1e-9},
+        )
+
+    monkeypatch.setattr(resolve, "identify", fake)
+    r = client.post("/api/identify", json={"sequence": seq}).json()
+    assert r["pending"] and r["needs_similarity"] and r["target"] is None
+    import time
+
+    for _ in range(50):
+        st = client.get(f"/api/identify/{r['pending']}").json()
+        if st["state"] != "running":
+            break
+        time.sleep(0.05)
+    assert st["state"] == "done" and st["result"]["match"]["status"] == "similar"
+    assert "not the same protein" in st["result"]["problem"] and calls == [False, True]
+    assert client.get("/api/identify/nope").status_code == 404
+
+
+def test_invalid_sequences_are_explained(monkeypatch) -> None:
+    r = client.post(
+        "/api/identify", json={"sequence": "ATGGCGTACGATCGATCGGGCTAGCTAGCTAGGATCG"}
+    ).json()
+    assert r["target"] is None and "DNA or RNA" in r["problem"]
+    r = client.post("/api/identify", json={"sequence": "MKTAYIAKQRQISFVKSHFSRQ" + "X" * 5}).json()
+    assert "Unsupported" in r["problem"]
+    assert (
+        client.post(
+            "/api/identify", json={"sequence": "M" * 30, "chembl_target": "evil"}
+        ).status_code
+        == 422
+    )
+
+
+def test_duplicate_job_requests_join_the_running_job(monkeypatch) -> None:
+    from affinitylens.discovery.targets import Target
+
+    t = Target(key="dupe_t", disease="", name="n", organism="o", accession="A", sequence="M" * 50)
+    running = service.Job("j1", t, state="running")
+    monkeypatch.setitem(service.JOBS, "j1", running)
+    assert service.start_job(t, service.pipeline.DiscoveryConfig()) is running
+    other = Target(
+        key="other_t", disease="", name="n", organism="o", accession="B", sequence="M" * 50
+    )
+    with pytest.raises(RuntimeError, match="already running"):
+        service.start_job(other, service.pipeline.DiscoveryConfig())
+
+
+def test_low_memory_refuses_to_start_training(monkeypatch) -> None:
+    from affinitylens.discovery.targets import Target
+
+    monkeypatch.setattr(service, "JOBS", {})
+    monkeypatch.setattr(service, "free_memory_mb", lambda: 500.0)
+    t = Target(key="mem_t", disease="", name="n", organism="o", accession="A", sequence="M" * 50)
+    with pytest.raises(RuntimeError, match="memory"):
+        service.start_job(t, service.pipeline.DiscoveryConfig())
+
+
+def test_prediction_is_refused_without_a_usable_model(monkeypatch) -> None:
+    from affinitylens.discovery import targetmodel
+
+    r = client.post("/api/predict", json={"target_key": "no_such_model", "smiles": "CCO"}).json()
+    assert r["refused"] and "no trained model" in r["error"]
+
+    def corrupt(key):
+        raise targetmodel.ModelUnavailable("The saved model for x cannot be read.")
+
+    monkeypatch.setattr(targetmodel, "load", corrupt)
+    r = client.post("/api/predict", json={"target_key": "covid19_mpro", "smiles": "CCO"}).json()
+    assert r["refused"] and "cannot be read" in r["error"]
+
+
+def test_prediction_is_refused_when_the_data_cannot_support_it(monkeypatch) -> None:
+    from affinitylens.discovery import targetmodel
+
+    class Stub:
+        meta = None  # no provenance needed here
+
+    monkeypatch.setattr(targetmodel, "load", lambda k: Stub())
+    monkeypatch.setattr(
+        service,
+        "_support_for",
+        lambda k: {"tier": "insufficient_data", "summary": "Only 40 compounds."},
+    )
+    r = client.post("/api/predict", json={"target_key": "tiny", "smiles": "CCO"}).json()
+    assert r["refused"] and "Only 40 compounds" in r["error"]

@@ -234,7 +234,7 @@ def test_too_little_data_stops_before_training(world) -> None:
         "compounds_with_replicates": 0, "compounds_replicates_disagree_over_1_log": 0,
     }))  # fmt: skip
     res = pipeline.run(_target("tiny"), CFG)
-    assert res.stopped_at == pipeline.STAGES[2] and "At least 150" in res.message
+    assert res.stopped_at == pipeline.STAGES[2] and "at least 150 unique compounds" in res.message
     assert res.target_support["tier"] == "insufficient_data"
     assert not Path(world["models"], "tiny").exists()  # no model was trained
 
@@ -268,3 +268,99 @@ def test_recheck_retries_failed_lookups_and_never_invents_novelty(
     meta = json.loads((run / "run.json").read_text())
     st6 = next(s for s in meta["stages"] if s["stage"] == pipeline.STAGES[6])
     assert st6["counts"].get("insufficient_evidence", 0) == 0
+
+
+def _activity_records(lib: pd.DataFrame) -> list[dict]:
+    return [
+        {"standard_type": "IC50", "standard_value": str(10 ** (9 - p)), "standard_units": "nM",
+         "pchembl_value": f"{p:.2f}", "canonical_smiles": s, "molecule_chembl_id": f"CHEMBL{i}",
+         "assay_chembl_id": "CHEMBLA1", "target_organism": "none", "document_chembl_id": "CHEMBLD1",
+         "assay_description": "binding"}
+        for i, (s, p) in enumerate(zip(lib.smiles, lib.pact, strict=True))
+    ]  # fmt: skip
+
+
+def test_new_protein_from_sequence_to_diverse_shortlist(world, monkeypatch, tmp_path) -> None:
+    """Pasted sequence -> UniProt -> ChEMBL target -> measured data -> trained model -> shortlist.
+
+    Every external service is a recorded stand-in; the code between them is the real thing.
+    """
+    import time
+
+    from affinitylens.api import jobstore, service
+    from affinitylens.discovery import blast, chembl, evidence, resolve, targets, uniprot
+
+    seq = "MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQAPILSRVGDGTQDNLSGAEKAVQVKVKALPDAQ"
+    t = Target(key="q00001", disease="", name="Fixture kinase", organism="none", accession="Q00001",
+               sequence=seq)  # fmt: skip
+    lib = world["lib"]
+    records = _activity_records(lib)
+    monkeypatch.setattr(jobstore, "DB", tmp_path / "jobs.sqlite")
+    monkeypatch.setattr(evidence, "DATA", world["data"])
+    monkeypatch.setattr(resolve, "_match_demo", lambda s: None)
+    monkeypatch.setattr(uniprot, "exact_accessions", lambda s: ["Q00001"])
+    monkeypatch.setattr(uniprot, "entry", lambda a: {"accession": "Q00001", "name": "Fixture kinase",
+        "organism": "none", "reviewed": True, "genes": [], "function": "", "length": len(seq),
+        "sequence": seq, "n_structures": 0, "pdb": [], "taxon_id": 0})  # fmt: skip
+    monkeypatch.setattr(blast, "search", lambda *a, **k: pytest.fail("exact match needs no BLAST"))
+    monkeypatch.setattr(targets, "target_from_uniprot", lambda a, **k: t)
+    monkeypatch.setattr(chembl, "target_candidates", lambda a, o="": [{
+        "chembl_id": "CHEMBLQ", "name": "Fixture kinase", "organism": "none", "type": "SINGLE PROTEIN",
+        "components": ["Q00001"], "single_protein": True, "same_organism": True, "assays": 3,
+        "confident_assays": 3, "activity_counts": {"IC50": len(records), "Ki": 0, "Kd": 0},
+        "score": 150.0, "reasons": ["single protein"]}])  # fmt: skip
+    monkeypatch.setattr(
+        chembl, "best_type", lambda c: ("IC50", {"IC50": len(records), "Ki": 0, "Kd": 0})
+    )
+    monkeypatch.setattr(chembl, "fetch_activities", lambda c, s: records)
+    monkeypatch.setattr(chembl, "confident_assays", lambda c, m=8: {"CHEMBLA1"})
+    monkeypatch.setattr(chembl, "chembl_release", lambda: "CHEMBL_FIXTURE")
+
+    card = service.identify(seq)
+    assert (
+        card["match"]["status"] == "exact"
+        and not card["problem"]
+        and card["target"]["chembl"] == "CHEMBLQ"
+    )
+    assert card["target"]["preview"]["n_records"] == len(
+        records
+    )  # shown before anything is downloaded
+    assert card["target"]["support"]["state"] == "dataset_preparation"
+
+    ident = service.resolved(card["target"]["id"])
+    job = service.start_job(ident, CFG)
+    assert service.start_job(ident, CFG) is job  # a duplicate request joins the same job
+    for _ in range(600):
+        if job.state not in ("queued", "running"):
+            break
+        time.sleep(0.5)
+    assert job.state == "done", job.message
+    names = [e["detail"] for e in job.events]
+    assert any("Downloading" in d for d in names) and any(
+        "Training and validating" in d for d in names
+    )
+
+    model = targetmodel.load("q00001")
+    prov = model.meta["provenance"]
+    report = json.loads((world["data"] / "q00001.report.json").read_text())
+    assert prov["data_sha256"] == report["dataset_sha256"]  # the model names the exact dataset
+    assert (
+        prov["target_info"]["accession"] == "Q00001"
+        and prov["target_info"]["chembl_target"] == "CHEMBLQ"
+    )
+    assert (
+        prov["target_info"]["endpoint"] == "IC50"
+        and prov["target_info"]["identification"]["status"] == "exact"
+    )
+
+    run = pipeline.OUT / job.run
+    meta = json.loads((run / "run.json").read_text())
+    sup = meta["target_support"]
+    assert sup["state"] in {"validated", "exploratory"} and sup["dataset"]["dataset_sha256"]
+    assert sup["model"]["performance_by_similarity"] and sup["model"]["mae"] is not None
+    short = pd.read_csv(run / "shortlist.csv")
+    assert len(short) == CFG.rank.k and short.candidate_id.is_unique
+    assert set(pd.read_csv(run / "all_candidates.csv").novelty) <= set(novelty.CLASSES)
+    assert (short.high <= targetmodel.PACT_BOUNDS[1]).all() and (
+        short.low >= targetmodel.PACT_BOUNDS[0]
+    ).all()

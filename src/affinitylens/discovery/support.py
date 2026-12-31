@@ -22,13 +22,14 @@ from __future__ import annotations
 import json
 from typing import Any
 
+from affinitylens.discovery import eligibility
 from affinitylens.discovery.sources import ROOT
 from affinitylens.discovery.targets import Target
 
 DATA = ROOT / "data" / "processed" / "targets"
 MODELS = ROOT / "runs" / "targets"
-MIN_COMPOUNDS = 150  # below this a scaffold-grouped validation is not meaningful
-MIN_SCAFFOLD_GROUPS = 30
+MIN_COMPOUNDS = eligibility.MIN_COMPOUNDS
+MIN_SCAFFOLD_GROUPS = eligibility.MIN_SCAFFOLD_GROUPS
 MAX_REPLICATE_DISAGREEMENT = 0.25  # above this a caution is shown; it does not gate validation
 
 CRITERIA = (
@@ -60,9 +61,23 @@ def _check(name: str, ok: bool | None, detail: str, warn: bool = False) -> dict[
     return {"check": name, "ok": ok, "detail": detail, "warn": warn}
 
 
+def _state(tier: str, extra: dict[str, Any]) -> str:
+    """The lifecycle state shown to the user (see :data:`eligibility.STATES`)."""
+    if tier == "validated":
+        return "validated"
+    if tier == "insufficient_data":
+        return "insufficient_data"
+    if tier in ("no_model", "unresolved"):
+        return "unavailable"
+    return (
+        "exploratory" if extra.get("data_ready") and extra.get("trained") else "dataset_preparation"
+    )
+
+
 def _result(tier: str, summary: str, checks: list[dict[str, Any]], **extra: Any) -> dict[str, Any]:
     return {
-        "tier": tier, "label": LABELS[tier], "summary": summary, "checks": checks,
+        "tier": tier, "state": _state(tier, extra), "label": LABELS[tier], "summary": summary,
+        "checks": checks,
         "predictions_ok": tier == "validated", "can_run": tier in {"validated", "unvalidated"},
         "criteria": CRITERIA, **extra,
     }  # fmt: skip
@@ -97,7 +112,22 @@ def assess(target: Target | None, problem: str | None = None) -> dict[str, Any]:
 
     n = int(report.get("compounds", 0))
     unit = "p" + str(report.get("measurement", "Activity"))
-    single = bool(report.get("measurement"))
+    try:
+        import pandas as pd
+
+        elig = report.get("eligibility") or eligibility.assess(
+            report.get("quality")
+            or eligibility.quality(pd.read_parquet(DATA / f"{target.key}.parquet"), report),
+            report.get("measurement"),
+        )
+    except (OSError, ValueError):
+        elig = {"eligible": n >= MIN_COMPOUNDS, "tests": [], "reasons": [], "failed": []}
+    dataset = {
+        k: report.get(k) for k in (
+            "dataset_sha256", "retrieved_at", "chembl_release", "measurement",
+            "endpoint_definition", "records_raw", "records_retained", "compounds", "quality",
+        )
+    }  # fmt: skip
     checks.append(
         _check(
             "Measured data",
@@ -105,9 +135,9 @@ def assess(target: Target | None, problem: str | None = None) -> dict[str, Any]:
             f"{n} curated compounds, {report.get('measurement')} values converted to {unit}.",
         )
     )
-    checks.append(
-        _check("Single assay type", single, f"Only {report.get('measurement')} values are used.")
-    )
+    for t in elig.get("tests", []):
+        if t["test"] != "compounds":
+            checks.append(_check(t["rule"].capitalize(), t["ok"], t["rule"]))
     rep, bad = (
         report.get("compounds_with_replicates", 0),
         report.get("compounds_replicates_disagree_over_1_log", 0),
@@ -127,14 +157,15 @@ def assess(target: Target | None, problem: str | None = None) -> dict[str, Any]:
             warn=share > MAX_REPLICATE_DISAGREEMENT,
         )
     )
-    if n < MIN_COMPOUNDS:
+    if not elig["eligible"]:
         return _result(
             "insufficient_data",
-            f"Only {n} curated measurements; at least {MIN_COMPOUNDS} are needed to train and "
-            "check a model.",
+            f"The measured data ({n} compounds) cannot support a model that can be checked: "
+            + " ".join(elig["reasons"]),
             checks,
             n_compounds=n,
             unit=unit,
+            dataset=dataset,
         )
 
     metrics = _read(MODELS / target.key / "metrics.json")
@@ -147,15 +178,40 @@ def assess(target: Target | None, problem: str | None = None) -> dict[str, Any]:
             n_compounds=n,
             unit=unit,
             data_ready=True,
+            dataset=dataset,
         )
-    trained_on = (metrics.get("meta") or {}).get("n_compounds")
+    meta = metrics.get("meta") or {}
+    trained_on = meta.get("n_compounds")
+    prov = meta.get("provenance") or {}
+    want = report.get("dataset_sha256")
+    same = (
+        (prov.get("data_sha256") == want)
+        if (want and prov.get("data_sha256"))
+        else (trained_on in (None, n))
+    )
     checks.append(
         _check(
             "Model matches the data",
-            trained_on in (None, n),
-            f"Trained on {trained_on} compounds; the curated data now has {n}.",
+            same,
+            f"Trained on {trained_on} compounds"
+            + (f" (dataset {prov['data_sha256'][:10]})" if prov.get("data_sha256") else "")
+            + f"; the curated data now has {n}.",
         )
     )
+    model = {
+        "trained_at": prov.get("trained_at") or prov.get("recorded_at"),
+        "recorded_after_training": prov.get("recorded_after_training"),
+        "versions": prov.get("versions"), "code_commit": prov.get("code_commit"),
+        "seed": prov.get("seed"), "n_members": prov.get("n_members"),
+        "data_sha256": prov.get("data_sha256"),
+        **{k: metrics.get(k) for k in (
+            "status", "spearman", "spearman_ci", "rmse", "mae", "r2", "pearson",
+            "rmse_train_mean_baseline", "rmse_nearest_neighbour_baseline",
+            "mae_nearest_neighbour_baseline", "beats_nearest_neighbour",
+            "performance_by_similarity", "interval_coverage_pooled", "share_out_of_domain",
+            "spread_vs_error_spearman",
+        )},
+    }  # fmt: skip
     groups = int(metrics.get("n_scaffold_groups", 0))
     checks.append(
         _check("Scaffold groups", groups >= MIN_SCAFFOLD_GROUPS, f"{groups} distinct scaffolds.")
@@ -179,6 +235,9 @@ def assess(target: Target | None, problem: str | None = None) -> dict[str, Any]:
             n_compounds=n,
             unit=unit,
             data_ready=True,
+            trained=True,
+            dataset=dataset,
+            model=model,
         )
     failed = "; ".join(c["check"] for c in checks if c["ok"] is False)
     return _result(
@@ -189,4 +248,7 @@ def assess(target: Target | None, problem: str | None = None) -> dict[str, Any]:
         n_compounds=n,
         unit=unit,
         data_ready=True,
+        trained=True,
+        dataset=dataset,
+        model=model,
     )

@@ -12,7 +12,7 @@ def test_clean_sequence_accepts_fasta_and_rejects_bad_input() -> None:
     assert targets.clean_sequence(f">sp|X|Y desc\n{seq[:10]}\n{seq[10:]}\n") == seq
     with pytest.raises(targets.SequenceError, match="Unsupported"):
         targets.clean_sequence("MKTAYIAKQRQISFVKSHFSRQ1")
-    with pytest.raises(targets.SequenceError, match="Length"):
+    with pytest.raises(targets.SequenceError, match="short"):
         targets.clean_sequence("MKT")
     with pytest.raises(targets.SequenceError):
         targets.clean_sequence("   ")
