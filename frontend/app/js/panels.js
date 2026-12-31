@@ -123,7 +123,8 @@ export function mountExternal(root, t) {
   let timer = null, dead = false;
   const paint = (r) => {
     const rep = r.report, run = r.state === "running";
-    const head = rep ? `<p><span class="badge badge--${XSTATUS[rep.status] || "warn"}" data-xstatus="${esc(rep.status)}">${esc(rep.label)}</span> ${esc(rep.verdict || "")}</p>` : `<p><span class="badge badge--bad" data-xstatus="none">Not externally validated</span> No independent check has been run for this target.</p>`;
+    const stale = r.stale ? `<p class="msg bad">This result is for an earlier model. Run it again for the active model.</p>` : "";
+    const head = stale + (rep ? `<p><span class="badge badge--${XSTATUS[rep.status] || "warn"}" data-xstatus="${esc(rep.status)}">${esc(rep.label)}</span> ${esc(rep.verdict || "")}</p>` : `<p><span class="badge badge--bad" data-xstatus="none">Not externally validated</span> No independent check has been run for this target.</p>`);
     let body = "";
     if (rep) {
       const m = rep.metrics, f = rep.flow || {}, oc = rep.overlap_checks || {};
@@ -132,7 +133,7 @@ export function mountExternal(root, t) {
         <tr><td>MAE</td><td class="num">${f2(m.mae)}</td><td class="num">${ci(m.mae_ci)}</td></tr><tr><td>RMSE</td><td class="num">${f2(m.rmse)}</td><td class="num">${ci(m.rmse_ci)}</td></tr>
         <tr><td>R²</td><td class="num">${f2(m.r2)}</td><td></td></tr><tr><td>Spearman</td><td class="num">${f2(m.spearman)}</td><td class="num">${ci(m.spearman_ci)}</td></tr><tr><td>Pearson</td><td class="num">${f2(m.pearson)}</td><td></td></tr>
         <tr><td>Baseline RMSE (training mean / nearest neighbour)</td><td class="num">${f2(m.baseline_train_mean?.rmse)} / ${f2(m.baseline_nearest_neighbour?.rmse)}</td><td></td></tr>
-        <tr><td>90 % interval coverage</td><td class="num">${m.interval_coverage != null ? Math.round(m.interval_coverage * 100) + " %" : "n/a"}</td><td></td></tr></tbody></table>
+        <tr><td>90 % interval coverage</td><td class="num">${m.interval_coverage != null ? Math.round(m.interval_coverage * 100) + " % (nominal 90 %" + (m.interval_coverage < 0.88 ? ", under-covered" : "") + ")" : "n/a"}</td><td></td></tr></tbody></table>
         ${(m.by_similarity || []).length ? `<details><summary>Error by similarity to the training set</summary><table class="dtable"><tbody>${m.by_similarity.map((b) => `<tr><th scope="row">${esc(b.bin || b.similarity)}</th><td>n ${b.n}</td><td>MAE ${f2(b.mae)}</td></tr>`).join("")}</tbody></table></details>` : ""}` : ""}
       <details><summary>Overlap checks and exclusions</summary><ul class="checks">${Object.entries(f).map(([k, v]) => `<li>${esc(k.replace(/_/g, " "))}: <b>${nf(v)}</b></li>`).join("")}</ul>
         ${oc.length ? `<ul class="checks">${oc.map((o) => `<li><b>${esc(o.check)}</b>: ${esc(o.result)}</li>`).join("")}</ul>` : ""}</details>

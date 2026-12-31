@@ -292,3 +292,16 @@ def test_api_routes(world):
     assert c.post(rb, json={"confirm": True}).status_code == 200
     assert c.post("/api/targets/t/models/candidates/zz/discard").status_code == 409
     assert c.get("/api/targets/nope/models").json()["active"] is None
+
+
+def test_independent_report_is_marked_stale_after_the_model_changes(world, monkeypatch) -> None:
+    from affinitylens.api import service
+    from affinitylens.discovery import external
+
+    monkeypatch.setattr(external, "DATA", world["tmp"] / "d")
+    sha = targetmodel.load("t").meta["provenance"]["data_sha256"]
+    (world["tmp"] / "d" / "t.external.json").write_text(json.dumps({"status": "inconclusive", "model": {"dataset_sha256": sha}}))  # fmt: skip
+    assert service.external_get("t")["stale"] is False
+    import_new(world, 30)
+    retrain.promote("t", retrain.train_candidate("t")["id"], confirm=True)
+    assert service.external_get("t")["stale"] is True

@@ -157,3 +157,34 @@ def test_failed_check_is_reported_and_an_old_running_state_shows_as_interrupted(
     )
     service._nworkers.clear()
     assert service.novelty_state(run)["worker"]["status"] == "interrupted"
+
+
+class _StopError(Exception):
+    pass
+
+
+@pytest.mark.parametrize(
+    ("mode", "asked"), [("retry", {"ins", "fail"}), ("more", {"ins", "fail", "nc"})]
+)
+def test_recheck_never_repeats_successful_lookups(run, monkeypatch, mode, asked) -> None:
+    from affinitylens.discovery import novelty, pipeline
+
+    df = pd.read_csv(run / "all_candidates.csv")
+    df["inchikey"] = df.id + (df.groupby("id").cumcount()).astype(str)
+    df["smiles"] = "C"
+    df["score"] = 1.0
+    df.to_csv(run / "all_candidates.csv", index=False)
+    (run / "run.json").write_text('{"target": "t"}')
+    pd.DataFrame({"inchikey": ["x"]}).to_parquet(run.parent / "t.parquet")
+    monkeypatch.setattr(pipeline, "DATA", run.parent)
+    monkeypatch.setattr(novelty, "benchmark_reference", lambda: novelty.Reference("b", set()))
+    seen: list[str] = []
+
+    def fake(rows, *a, **k):
+        seen.extend(r[0] for r in rows)
+        raise _StopError
+
+    monkeypatch.setattr(novelty, "classify_many", fake)
+    with pytest.raises(_StopError):
+        service.recheck_novelty(run, mode, 60)
+    assert {k.rstrip("0123456789") for k in seen} == asked

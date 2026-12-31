@@ -73,9 +73,13 @@ def target_for(run: Path) -> targets.Target | None:
 def run_summary(run: Path) -> dict[str, Any]:
     m = _meta(run)
     t = target_for(run)
+    try:
+        n = len(pd.read_csv(run / "shortlist.csv"))
+    except pd.errors.EmptyDataError:  # a search that stopped early leaves an empty file
+        n = 0
     return {
         "run": run.name, "target": m.get("target"), "name": t.name if t else m.get("target"),
-        "created": m.get("created", ""), "candidates": len(pd.read_csv(run / "shortlist.csv")),
+        "created": m.get("created", ""), "candidates": n,
         "stopped_at": m.get("stopped_at"),
     }  # fmt: skip
 
@@ -393,7 +397,16 @@ _xlock = threading.Lock()
 def external_get(key: str) -> dict[str, Any]:
     """The stored independent-validation report for a target, and whether a check is running."""
     st = _xstate.get(key) or {"state": "idle", "message": ""}
-    return {"state": st["state"], "message": st["message"], "report": external.load(key)}
+    rep = external.load(key)
+    stale = False
+    if rep:  # a report about an earlier model says nothing about the active one
+        try:
+            m = json.loads((targetmodel.RUNS / key / "metrics.json").read_text())
+            now = ((m.get("meta") or {}).get("provenance") or {}).get("data_sha256")
+            stale = bool(now) and now != (rep.get("model") or {}).get("dataset_sha256")
+        except (OSError, ValueError):
+            stale = False
+    return {"state": st["state"], "message": st["message"], "report": rep, "stale": stale}
 
 
 def external_start(key: str) -> dict[str, Any]:

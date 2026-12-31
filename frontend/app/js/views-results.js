@@ -135,7 +135,7 @@ ${modelsPanel()}
     });
     return () => stops.forEach((f) => f());
   }
-  return { title: `Results · ${t.disease}`, html, mount, folio: `Results · ${t.disease}` };
+  return { title: `Results · ${t.disease || t.name}`, html, mount, folio: `Results · ${t.disease || t.name}` };
 }
 
 export function compare(t, ids) {

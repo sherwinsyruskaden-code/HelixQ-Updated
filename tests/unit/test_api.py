@@ -245,3 +245,12 @@ def test_review_routes_validate_input(monkeypatch) -> None:
     assert client.get("/api/runs/no-such-run/review").status_code == 404
     r = client.put("/api/runs/no-such-run/review/1/a", json={"status": "bogus"})
     assert r.status_code in (404, 422)
+
+
+def test_run_listing_survives_a_stopped_run_with_an_empty_shortlist(tmp_path, monkeypatch) -> None:
+    run = tmp_path / "abc-20260101-000000"
+    run.mkdir()
+    (run / "run.json").write_text('{"target": "abc", "created": "x", "stopped_at": 2}')
+    (run / "shortlist.csv").write_text("")
+    monkeypatch.setattr(service, "RUNS", tmp_path)
+    assert client.get("/api/runs").json()[0]["candidates"] == 0
