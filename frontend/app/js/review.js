@@ -29,8 +29,7 @@ const why = (r) => {
 const rowHTML = (i, n, unit, open) => `<tr data-id="${esc(i.id)}">
   <td><div class="plateframe mol mol--bg" style="padding:4%;width:120px">${i.svg ? molSVG(i.svg) : ""}</div></td>
   <td><a href="#/candidate/${esc(i.id)}" style="text-decoration:none"><b>${esc(i.id)}</b></a><br><span class="rvnote">Predicted ${unit} ${f2(i.pred)} [${f2(i.low)}, ${f2(i.high)}]</span>${i.context ? `<br><span class="rvnote">Nearest tested: ${esc(i.context.id)} (similarity ${i.context.similarity}), ${esc(i.context.outcome)}${i.context.measured != null ? `, ${f2(i.context.measured)}` : ""}</span>` : ""}</td>
-  <td><select class="sel rv-status" ${open ? "" : "disabled"} aria-label="Status of ${esc(i.id)}"><option value="pending">Not decided</option><option value="tested">Tested</option><option value="skipped">Skipped</option></select>
-      <select class="sel rv-outcome" style="margin-top:6px" ${open && i.status === "tested" ? "" : "disabled"} aria-label="Outcome of ${esc(i.id)}"><option value="">Outcome</option><option value="active">Active</option><option value="inactive">Inactive</option></select></td>
+  <td><select class="sel rv-status" ${open ? "" : "disabled"} aria-label="Status of ${esc(i.id)}"><option value="pending">Not decided</option><option value="active">Tested: active</option><option value="inactive">Tested: inactive</option>${i.status === "tested" && !i.outcome ? '<option value="tested">Tested: set active or inactive</option>' : ""}<option value="skipped">Skipped</option></select></td>
   <td><input class="sel rv-measured" type="number" step="0.01" min="0" max="13" placeholder="Value" ${open && i.status === "tested" ? "" : "disabled"} aria-label="Measured ${unit} of ${esc(i.id)}"></td>
   <td><textarea class="sel rv-comment" rows="2" maxlength="1000" placeholder="Comment" ${open ? "" : "disabled"} aria-label="Comment on ${esc(i.id)}"></textarea>${i.reviewer ? `<span class="rvnote">${esc(i.reviewer)}</span>` : ""}</td></tr>`;
 
@@ -41,8 +40,7 @@ export function mountReview(root, t) {
   const head = `<tr><th scope="col"></th><th scope="col">Compound</th><th scope="col">Result</th><th scope="col">Measured</th><th scope="col">Comment</th></tr>`;
 
   const fill = (tr, i) => {
-    $(".rv-status", tr).value = i.status;
-    $(".rv-outcome", tr).value = i.outcome || "";
+    $(".rv-status", tr).value = i.status === "tested" ? i.outcome || "tested" : i.status;
     $(".rv-measured", tr).value = i.measured ?? "";
     $(".rv-comment", tr).value = i.comment || "";
   };
@@ -61,11 +59,11 @@ export function mountReview(root, t) {
       <div style="margin:14px 0 6px"><label class="k" for="revName" style="display:block;margin-bottom:6px">Reviewer</label><input id="revName" class="sel" style="max-width:320px" maxlength="80" placeholder="Your name" value="${esc(localStorage.getItem("hq_reviewer") || "")}"></div>
       <h3 class="h3" style="margin:22px 0 4px">Round ${last.n}${last.note ? "" : " (the first shortlist)"}</h3>
       ${last.note ? `<p class="note">${esc(last.note)}</p>` : ""}
-      <table class="dtable rvtable" id="revTable"><colgroup><col style="width:132px"><col><col style="width:150px"><col style="width:140px"><col style="width:26%"></colgroup><thead>${head}</thead><tbody>${last.items.map((i) => rowHTML(i, last.n, doc.unit, true)).join("")}</tbody></table>
+      <table class="dtable rvtable" id="revTable"><colgroup><col style="width:132px"><col><col style="width:170px"><col style="width:140px"><col style="width:26%"></colgroup><thead>${head}</thead><tbody>${last.items.map((i) => rowHTML(i, last.n, doc.unit, true)).join("")}</tbody></table>
       <p style="margin-top:16px"><button class="btn" id="revClose" type="button">Mark round done, get the next ten</button> <span class="note" id="revWhy"></span></p>
       <p><button class="btn btn--sm btn--ghost revSubmit" data-n="${last.n}" type="button">Send measured values to the measurement store</button> <span class="note">Only numeric values are sent; an active or inactive tick alone is not a measurement.</span></p>
       <p class="msg" id="revMsg" role="status"></p>
-      ${prev.map((r) => `<details class="reli" style="margin-top:14px"><summary><b>Round ${r.n}</b> &middot; closed ${esc((r.closed_at || "").slice(0, 10))} &middot; ${r.items.filter((i) => i.status === "tested").length} tested</summary>${r.note ? `<p class="note">${esc(r.note)}</p>` : ""}<table class="dtable rvtable"><colgroup><col style="width:132px"><col><col style="width:150px"><col style="width:140px"><col style="width:26%"></colgroup><thead>${head}</thead><tbody>${r.items.map((i) => rowHTML(i, r.n, doc.unit, false)).join("")}</tbody></table></details>`).join("")}`;
+      ${prev.map((r) => `<details class="reli" style="margin-top:14px"><summary><b>Round ${r.n}</b> &middot; closed ${esc((r.closed_at || "").slice(0, 10))} &middot; ${r.items.filter((i) => i.status === "tested").length} tested</summary>${r.note ? `<p class="note">${esc(r.note)}</p>` : ""}<table class="dtable rvtable"><colgroup><col style="width:132px"><col><col style="width:170px"><col style="width:140px"><col style="width:26%"></colgroup><thead>${head}</thead><tbody>${r.items.map((i) => rowHTML(i, r.n, doc.unit, false)).join("")}</tbody></table></details>`).join("")}`;
     $$("#revTable tbody tr", out).forEach((tr, k) => fill(tr, last.items[k]));
     $$("details tbody", out).forEach((tb, d) => $$("tr", tb).forEach((tr, k) => fill(tr, prev[d].items[k])));
     bind(last);
@@ -89,15 +87,15 @@ export function mountReview(root, t) {
       const id = tr.dataset.id;
       let timer = null;
       const save = async () => {
-        const status = $(".rv-status", tr).value;
+        const pick = $(".rv-status", tr).value;
+        const status = ["active", "inactive", "tested"].includes(pick) ? "tested" : pick;
         const mv = $(".rv-measured", tr).value;
-        const body = { status, outcome: status === "tested" ? $(".rv-outcome", tr).value || null : null, measured: status === "tested" && mv !== "" ? +mv : null, comment: $(".rv-comment", tr).value, reviewer: name.value.trim() };
+        const body = { status, outcome: pick === "active" || pick === "inactive" ? pick : null, measured: status === "tested" && mv !== "" ? +mv : null, comment: $(".rv-comment", tr).value, reviewer: name.value.trim() };
         try {
           doc = await call(`/api/runs/${t.run}/review/${last.n}/${encodeURIComponent(id)}`, "PUT", body);
           const now = doc.rounds[doc.rounds.length - 1];
-          $(".rv-outcome", tr).disabled = status !== "tested";
           $(".rv-measured", tr).disabled = status !== "tested";
-          if (status !== "tested") { $(".rv-outcome", tr).value = ""; $(".rv-measured", tr).value = ""; }
+          if (status !== "tested") $(".rv-measured", tr).value = "";
           ready(now);
           msg("Saved.");
         } catch (e) { msg(e.message, true); }
