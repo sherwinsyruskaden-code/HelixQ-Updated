@@ -37,7 +37,7 @@ let cleanups = [], first = true, token = 0;
 function apply(r) {
   cleanups.forEach((f) => f && f()); cleanups = [];
   view.innerHTML = r.html;
-  document.title = `${r.title} — AffinityLens`;
+  document.title = `${r.title} — HelixQ`;
   $$("[data-nav]").forEach((a) => (a.dataset.nav === r.nav ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
   $("#siteNav").classList.remove("open"); $("#menuBtn").setAttribute("aria-expanded", "false");
   document.documentElement.style.setProperty("--read", "0");

@@ -1,4 +1,4 @@
-/* AffinityLens — Concept 2: The Editorial Scientific Experience */
+/* HelixQ — Concept 2: The Editorial Scientific Experience */
 :root{color-scheme:only light;
   --paper:#f3efe4; --paper2:#ebe5d3; --paper3:#e2dac4;
   --ink:#16130f; --ink2:#3d382f; --mute:#7b7364;
@@ -281,6 +281,20 @@ textarea.seq:focus{outline:2px solid var(--red);outline-offset:2px}
 .replay-ctl{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:18px}
 .progress-rule{height:3px;background:var(--hair2);margin:0 0 22px clamp(26px,4vw,44px);position:relative}
 .progress-rule i{position:absolute;inset:0;background:var(--red);transform:scaleX(var(--pr,0));transform-origin:left;transition:transform .6s var(--ease)}
+
+.helix{position:relative;height:48px;overflow:hidden;margin:2px 0 14px}
+.helix svg{position:absolute;left:0;top:0;animation:helix 3.2s linear infinite}
+.helix path{fill:none;stroke-width:2;stroke-linecap:round}
+.helix__base svg path{stroke:var(--hair2)}
+.helix__base svg .rung{stroke-width:1}
+.helix__fill{position:absolute;left:0;top:0;bottom:0;width:calc(var(--pr,0)*100%);overflow:hidden;transition:width 1.2s var(--ease)}
+.helix__fill svg path{stroke:var(--red)}
+.helix__fill svg .rung{stroke-width:1;opacity:.55}
+.helix__fill::after{content:"";position:absolute;right:0;top:50%;width:9px;height:9px;margin:-4.5px -2px 0 0;border-radius:50%;background:var(--red);box-shadow:0 0 0 4px rgba(200,60,40,.18);animation:helixpulse 1.4s ease-in-out infinite}
+.helix.idle svg,.helix.idle .helix__fill::after{animation:none}
+@keyframes helix{to{transform:translateX(-100px)}}
+@keyframes helixpulse{50%{box-shadow:0 0 0 9px rgba(200,60,40,0)}}
+@media (prefers-reduced-motion:reduce){.helix svg,.helix__fill::after{animation:none}}
 
 /* ---------- results ---------- */
 .res-head{display:grid;grid-template-columns:repeat(12,1fr);column-gap:24px;margin-bottom:10px}

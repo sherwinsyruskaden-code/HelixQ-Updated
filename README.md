@@ -1,4 +1,4 @@
-# AffinityLens
+# HelixQ
 
 A leakage-aware benchmark of **drug-target binding-affinity prediction** on the Davis and KIBA
 kinase datasets: entity-resolved splits with automated leakage audits, censoring-aware handling of

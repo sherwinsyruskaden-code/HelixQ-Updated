@@ -9,7 +9,6 @@ export function predict() {
 <section data-toc="Predict a molecule" id="predict">
   <div class="runhead"><span><b>&sect;&thinsp;1</b>&nbsp; Predict</span></div>
   <div class="g"><div style="grid-column:1/10"><h1 class="dh split" style="font-size:clamp(3rem,7.4vw,7.4rem)"><span class="ln">Test any</span> <span class="ln"><em>molecule.</em></span></h1></div></div>
-  <p class="stand" style="margin-top:18px">Enter a structure as SMILES. The model for the chosen target returns a predicted potency with its 90&nbsp;% interval, and the structure is checked against the feasibility rules.</p>
   <div class="g" style="margin-top:26px">
     <div style="grid-column:1/7">
       <label class="k" for="ptarget" style="display:block;margin-bottom:6px">Target</label>

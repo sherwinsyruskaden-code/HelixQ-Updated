@@ -38,7 +38,7 @@ export function discover(key) {
 <section data-toc="Set-up" id="setup">
   <div class="runhead"><span><b>&sect;&thinsp;1</b>&nbsp; Discover</span><span>Laboratory notebook</span></div>
   <div class="g"><div style="grid-column:1/10"><h1 class="dh split" style="font-size:clamp(3rem,7.4vw,7.4rem)"><span class="ln">Open the</span> <span class="ln"><em>notebook.</em></span></h1></div>
-  <div style="grid-column:1/8;margin-top:22px" class="rv" data-io><p class="stand">Choose a target protein. The protocol then writes itself, one numbered step at a time.</p></div></div>
+</div>
 </section>
 
 <div class="nb" id="nbwrap">
@@ -156,7 +156,7 @@ export function discover(key) {
       if (!c.ok) { msg.textContent = c.msg; msg.className = "msg bad"; go.disabled = true; return; }
       custom = c;
       msg.className = "msg ok"; msg.textContent = `Valid sequence: ${nf(c.len)} residues, about ${(c.mass).toFixed(1)} kDa (average residue masses).`;
-      $("#facts", root).innerHTML = `<dl class="facts"><dt>Input</dt><dd>Pasted sequence, ${nf(c.len)} residues</dd><dt>Approx. mass</dt><dd>${c.mass.toFixed(1)} kDa</dd><dt>Identification</dt><dd>Not done yet</dd></dl><p class="note" style="margin-top:12px">Press Identify the protein to match it to a known target and see what data supports it.</p>`;
+      $("#facts", root).innerHTML = `<dl class="facts"><dt>Input</dt><dd>Pasted sequence, ${nf(c.len)} residues</dd><dt>Approx. mass</dt><dd>${c.mass.toFixed(1)} kDa</dd><dt>Identification</dt><dd>Not done yet</dd></dl><p class="note" style="margin-top:12px"></p>`;
       ident.disabled = false; identTarget = null; identOut.innerHTML = ""; go.disabled = true;
       gonote.textContent = "Identify the protein first. It is matched to UniProt, then to its ChEMBL record.";
     });

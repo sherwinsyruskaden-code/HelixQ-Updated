@@ -19,7 +19,7 @@ export function exportData(t, kind, list = null) {
     const rows = list.map((c) => [t.key, t.unit, ...cols.map((k) => c[k])].map(csvCell).join(","));
     download(base + ".csv", [head, ...rows].join("\n"), "text/csv");
   } else {
-    const obj = { source: "AffinityLens optimiser re-run", run: t.run, target: { key: t.key, name: t.name, accession: t.accession, chembl: t.chembl }, unit: t.unit, note: "Predicted values are model estimates with a 90% interval; conformers are computed shapes, not binding poses.", support: t.support, model: t.model, candidates: list.map(({ svg, conformer, ...c }) => c) };
+    const obj = { source: "HelixQ optimiser re-run", run: t.run, target: { key: t.key, name: t.name, accession: t.accession, chembl: t.chembl }, unit: t.unit, note: "Predicted values are model estimates with a 90% interval; conformers are computed shapes, not binding poses.", support: t.support, model: t.model, candidates: list.map(({ svg, conformer, ...c }) => c) };
     download(base + ".json", JSON.stringify(obj, null, 2), "application/json");
   }
 }
@@ -32,8 +32,7 @@ export function results(t) {
   <div class="runhead"><span><b>&sect;&thinsp;1</b>&nbsp; Results</span><span>${esc(t.disease)} &middot; run ${esc(t.run)}</span></div>
   <div class="tabs" role="group" aria-label="Choose a target">${D.targets.map((x, i) => `<button type="button" data-k="${x.key}" aria-pressed="${x.key === t.key}"><i>${"abcdefgh"[i]}</i>${esc(x.disease)}</button>`).join("")}</div>
   <div class="g">
-    <div style="grid-column:1/9"><h1 class="dh split" style="font-size:clamp(2.8rem,6.8vw,6.8rem)">${esc(t.name.replace(/\s*\(.*$/, ""))}: <em>ten entries.</em></h1>
-      <p class="stand rv" data-io style="margin-top:20px">Predicted ${t.unit} for each shortlisted candidate, set against the median of the compounds measured so far (${t.evidence.median_pact}). Every estimate carries its 90&nbsp;% interval.</p></div>
+    <div style="grid-column:1/9"><h1 class="dh split" style="font-size:clamp(2.8rem,6.8vw,6.8rem)">${esc(t.name.replace(/\s*\(.*$/, ""))}: <em>ten entries.</em></h1></div>
     <aside class="margin rv" data-io style="grid-column:10/-1;align-self:end"><p><span class="n">1</span><b>Model quality.</b> Spearman ${f2(m.spearman)} [${f2(m.spearman_ci[0])}, ${f2(m.spearman_ci[1])}], RMSE ${f2(m.rmse)}. ${m.beats_nearest_neighbour ? "Better than" : "Not better than"} a nearest-neighbour baseline (RMSE ${f2(m.rmse_nearest_neighbour_baseline)}).</p><p><span class="n">2</span>Estimates are for binding strength against this one protein. They are not evidence of efficacy.</p></aside>
   </div>
   <p class="msg ${t.support.tier === 'validated' ? 'ok' : 'bad'}" style="margin-top:22px"><b>${esc(t.support.label)}.</b> ${esc(t.support.summary)} ${t.support.checks.filter((c) => c.warn).map((c) => esc(c.detail)).join(" ")}</p>
@@ -69,7 +68,6 @@ export function results(t) {
 <section class="sec" data-toc="Shortlist optimiser" id="optimiser" style="padding-top:clamp(40px,6vw,80px)">
   <div class="runhead"><span><b>&sect;&thinsp;4</b>&nbsp; Shortlist optimiser</span><span>QUBO</span></div>
   <h2 class="h2 split">How varied should <em>the list be?</em></h2>
-  <p class="stand">Prediction, ranking and selection are separate steps. The model predicts, a score ranks, and then an optimiser (a QUBO, solved exactly) picks a set that avoids near-duplicates. Its benefit is a more varied list; it does not raise predicted potency. Change the weights and run it again on the same ${t.selection.pool || ""} candidates.</p>
   <div class="opt g">
     <div style="grid-column:1/6" id="optCtl">
       ${[["k", "Shortlist size", 3, 20, 1, "How many compounds are chosen."], ["kappa", "Uncertainty weight", 0, 3, 0.1, "Before the optimiser runs, each score is the predicted value minus this number times the disagreement between the five models. Higher values favour compounds the models agree on. It does not affect the similarity penalty."], ["lam", "Similarity penalty", 0, 4, 0.1, "How strongly two similar compounds are penalised for being chosen together. Zero gives the plain top scores."], ["tau", "Similarity threshold", 0.1, 0.8, 0.05, "Pairs less similar than this are not penalised."]].map(([id, lab, lo, hi, st, hint]) => `<label class="sl"><span>${lab}</span><output id="o_${id}" class="num"></output><input type="range" id="s_${id}" min="${lo}" max="${hi}" step="${st}"><small class="hint">${hint}</small></label>`).join("")}
@@ -154,8 +152,7 @@ export function compare(t, ids) {
   const html = `
 <section data-toc="The spread" id="spread">
   <div class="runhead"><span><b>&sect;&thinsp;1</b>&nbsp; Side by side</span><span>${esc(t.disease)}</span></div>
-  <div class="g"><div style="grid-column:1/10"><h1 class="dh split" style="font-size:clamp(2.8rem,6.8vw,6.8rem)">A <em>plate spread</em> of ${list.length}.</h1></div>
-  <p class="stand rv" data-io style="grid-column:1/9;margin-top:18px">Structures are drawn to the same scale of page, not of molecule. Compare the intervals as well as the estimates: overlapping intervals mean the model cannot separate the candidates.</p></div>
+  <div class="g"><div style="grid-column:1/10"><h1 class="dh split" style="font-size:clamp(2.8rem,6.8vw,6.8rem)">A <em>plate spread</em> of ${list.length}.</h1></div></div>
   <div class="spread spread--${list.length} rv" data-io style="--cols:${list.length}">${list.map((c) => `<section aria-label="${c.id}"><p class="k" style="margin:0 0 6px">Rank ${c.rank}</p><h3><a href="#/candidate/${c.id}" style="text-decoration:none">${c.id}</a></h3><div class="plateframe mol mol--bg" style="padding:4%;margin:14px 0">${molSVG(c.svg)}</div>${strip(t, c, 300)}</section>`).join("")}</div>
 </section>
 <section class="sec" data-toc="Measured against each other" id="table">
@@ -175,7 +172,6 @@ function coverage(t) {
   const n = (k) => st.counts[k] || 0, unchecked = st.not_checked || 0, failed = n("insufficient_evidence");
   const known = n("known_drug") + n("exact_known") + n("equivalent_known");
   return `<div class="reli" style="margin-top:22px"><p><b>Novelty search coverage.</b> ${st.checked} of ${st.checked + unchecked} generated candidates were searched in ChEMBL and PubChem: ${n("potentially_novel")} not found, ${known} already known, ${failed} could not be searched because a database did not answer. ${unchecked} were never sent and are not treated as novel.</p>
-    <p class="hint">Not being found is weaker than being new: the databases cover only part of chemical space, and a structure can be absent yet obvious to a chemist.</p>
     <p>${failed ? `<button class="btn btn--sm recheck" data-mode="retry" type="button">Retry ${failed} failed lookups</button> ` : ""}${unchecked ? `<button class="btn btn--sm btn--ghost recheck" data-mode="more" type="button">Search 60 more candidates</button>` : ""}</p>
     <p class="msg" id="covMsg" role="status"></p></div>`;
 }

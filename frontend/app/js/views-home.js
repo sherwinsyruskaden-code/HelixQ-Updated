@@ -13,14 +13,14 @@ export function home() {
   const s = T("covid19_mpro").structure;
   const html = `
 <section class="hero" data-toc="Abstract" id="abstract">
-  <div class="hero__top"><span>Vol. I &middot; No. 1 &mdash; Target in, ten candidates out</span><span>Four demonstration targets</span></div>
+  <div class="hero__top"><span>Paste a protein sequence</span><span>Four ready-made demos</span></div>
   <div class="g" style="align-items:start">
-    <h1 class="dh split" style="grid-column:1/-1;grid-row:1;font-size:clamp(3.2rem,8.4vw,8.4rem);position:relative;z-index:1;pointer-events:none"><span class="ln">Ten candidates,</span><span class="ln">each with its</span><span class="ln"><em>error bars.</em></span></h1>
+    <h1 class="dh split" style="grid-column:1/-1;grid-row:1;font-size:clamp(3.2rem,8.4vw,8.4rem);position:relative;z-index:1;pointer-events:none"><span class="ln">Any protein in,</span><span class="ln">ranked molecules</span><span class="ln"><em>out.</em></span></h1>
     <figure class="fig hero__fig rv" style="--d:3;grid-column:9/-1;grid-row:1/span 3;margin-top:calc(min(8.4vw,8.4rem)*.98);position:relative;z-index:2">
       <div class="plateframe mol mol--bg" id="heroMol">${molSVG(ph.svg)}</div>
     </figure>
     <div style="grid-column:1/7;grid-row:2;margin-top:clamp(18px,2.4vw,40px)" class="rv" data-io>
-      <p class="stand drop">AffinityLens takes one target protein and returns up to ten varied, drug-like candidates. Each arrives with a predicted potency, the interval around it, and a plain record of how it got there.</p>
+      <p class="stand drop">HelixQ takes one target protein and returns up to ten varied, drug-like candidates. Each arrives with a predicted potency, the interval around it, and a plain record of how it got there.</p>
       <p style="font-size:1rem;color:var(--ink2)">It reads measured chemistry from ChEMBL, trains and checks a model for that one target, generates analogues, filters them, scores them, searches the public databases, and picks a spread of structures rather than ten near-copies.</p>
       <div class="hero__cta"><a class="btn" href="#/discover">Start a discovery run ${arrow}</a><a class="link" href="#/results/covid19_mpro">Read the sample results</a></div>
     </div>

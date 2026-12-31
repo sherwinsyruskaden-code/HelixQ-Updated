@@ -624,7 +624,7 @@ def export_document(e: dict[str, Any]) -> dict[str, Any]:
     sel = e.get("selection") or {}
     nov = next((s for s in e["stages"] if s["stage"].startswith("Check novelty")), {})
     return {
-        "source": "AffinityLens run", "run": e["run"], "created": e.get("created"),
+        "source": "HelixQ run", "run": e["run"], "created": e.get("created"),
         "target": {k: e.get(k) for k in ("key", "name", "accession", "chembl", "organism")},
         "unit": e["unit"], "note": EXPORT_NOTE, "support": e.get("support"), "model": e["model"],
         "novelty_summary": {k: nov.get(k) for k in ("counts", "checked", "not_checked", "eligible", "lookup_failures")},

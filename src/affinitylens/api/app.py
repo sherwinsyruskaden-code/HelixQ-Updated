@@ -1,4 +1,4 @@
-"""AffinityLens web API (FastAPI) and the front end it serves.
+"""HelixQ web API (FastAPI) and the front end it serves.
 
 Run: uvicorn affinitylens.api.app:app --port 8800
 """
@@ -35,7 +35,7 @@ async def _lifespan(_app: FastAPI):
 
 
 app = FastAPI(
-    title="AffinityLens", docs_url="/api/docs", openapi_url="/api/openapi.json", lifespan=_lifespan
+    title="HelixQ", docs_url="/api/docs", openapi_url="/api/openapi.json", lifespan=_lifespan
 )
 
 

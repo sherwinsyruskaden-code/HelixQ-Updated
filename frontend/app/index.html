@@ -5,8 +5,8 @@
 <meta name="color-scheme" content="only light">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:,">
-<title>AffinityLens</title>
-<meta name="description" content="AffinityLens, set as a scientific journal: target in, ten candidates out, every number with its interval.">
+<title>HelixQ</title>
+<meta name="description" content="HelixQ: paste a protein, get ranked candidate molecules, every number with its interval.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght,SOFT,WONK@0,9..144,100..900,0..100,0..1;1,9..144,100..900,0..100,0..1&family=Instrument+Serif:ital@0;1&family=Instrument+Sans:wght@400..700&family=Newsreader:ital,opsz,wght@0,6..72,200..800;1,6..72,200..800&display=swap">
@@ -17,7 +17,7 @@
 <a class="skip" href="#view">Skip to the text</a>
 
 <header class="mast" id="mast">
-  <a class="mast__brand" href="#/" aria-label="AffinityLens, index">Affinity<em>Lens</em></a>
+  <a class="mast__brand" href="#/" aria-label="HelixQ, index">Helix<em>Q</em></a>
   <button class="mast__menu" id="menuBtn" aria-expanded="false" aria-controls="siteNav">Menu</button>
   <nav class="mast__nav" id="siteNav" aria-label="Sections of the site">
     <a href="#/" data-nav="home"><i>I</i>Index</a>
@@ -40,7 +40,7 @@
 
 <script type="module">
   try { window.AL_DATA = await (await fetch("/api/data")).json(); }
-  catch (e) { document.getElementById("view").innerHTML = "<p style='padding:40px'>The AffinityLens server is not running. Start it with <code>uvicorn affinitylens.api.app:app --port 8800</code>.</p>"; throw e; }
+  catch (e) { document.getElementById("view").innerHTML = "<p style='padding:40px'>The HelixQ server is not running. Start it with <code>uvicorn affinitylens.api.app:app --port 8800</code>.</p>"; throw e; }
   await import("./js/app.js");
 </script>
 </body>
