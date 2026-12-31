@@ -11,6 +11,7 @@ import hashlib
 import http.client
 import json
 import logging
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -35,6 +36,21 @@ def _key(url: str, params: dict[str, Any] | None) -> str:
     return hashlib.sha256(f"{url}?{q}".encode()).hexdigest()[:40]
 
 
+_gates: dict[str, float] = {}
+_gate_lock = threading.Lock()
+
+
+def _gate(url: str, interval: float) -> None:
+    """Space requests to one host at least ``interval`` seconds apart, across all threads."""
+    host = urllib.parse.urlsplit(url).netloc
+    with _gate_lock:
+        now = time.monotonic()
+        at = max(now, _gates.get(host, 0.0))
+        _gates[host] = at + interval
+    if at > now:
+        time.sleep(at - now)
+
+
 def fetch(
     url: str,
     params: dict[str, Any] | None = None,
@@ -57,7 +73,7 @@ def fetch(
     for attempt in range(retries):
         try:
             if pause:
-                time.sleep(pause)
+                _gate(full, pause)
             req = urllib.request.Request(full, headers={"User-Agent": USER_AGENT})
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 body = resp.read().decode("utf8")

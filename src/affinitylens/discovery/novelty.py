@@ -17,8 +17,10 @@ from __future__ import annotations
 
 import json
 import logging
+import threading
 import time
 import urllib.parse
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from functools import lru_cache
 from typing import Any
@@ -98,15 +100,19 @@ class Health:
     def __init__(self) -> None:
         self.streak: dict[str, int] = {}
         self.failures: dict[str, int] = {}
+        self.current = ""  # the service being asked now, for progress display
+        self._lock = threading.Lock()
 
     def ok(self, service: str) -> None:
-        self.streak[service] = 0
+        with self._lock:
+            self.streak[service] = 0
 
     def fail(self, service: str, *, structure_specific: bool = False) -> None:
         """Count a failure. A structure the server rejects says nothing about the service itself."""
-        if not structure_specific:
-            self.streak[service] = self.streak.get(service, 0) + 1
-        self.failures[service] = self.failures.get(service, 0) + 1
+        with self._lock:
+            if not structure_specific:
+                self.streak[service] = self.streak.get(service, 0) + 1
+            self.failures[service] = self.failures.get(service, 0) + 1
 
     def down(self, service: str) -> bool:
         return self.streak.get(service, 0) >= self.LIMIT
@@ -156,6 +162,7 @@ def classify(
             evidence.append({"source": "ChEMBL", "result": "error", "error": "service unavailable"})
         else:
             try:
+                health.current = "ChEMBL"
                 m = chembl.molecule_by_inchikey(inchikey) if chembl_hit is _UNSET else chembl_hit
                 if isinstance(m, Exception):
                     raise m
@@ -191,6 +198,7 @@ def classify(
             )
         else:
             try:
+                health.current = "PubChem"
                 kind, note = _pubchem(inchikey, smiles)
                 checked.append("PubChem")
                 health.ok("PubChem")
@@ -233,6 +241,24 @@ def classify(
     }
 
 
+def lookup_state(r: dict[str, Any]) -> str:
+    """The reader-facing state of one candidate's database search.
+
+    found / not_found / failed / insufficient_evidence / not_checked (pending is a run state).
+    ``failed`` means no online database answered at all; ``insufficient_evidence`` means one
+    answered and another did not.
+    """
+    st = r.get("novelty") or "not_checked"
+    if st in ("known_drug", "exact_known", "equivalent_known"):
+        return "found"
+    if st == "potentially_novel":
+        return "not_found"
+    if st == "insufficient_evidence":
+        checked = r.get("novelty_checked") or []
+        return "insufficient_evidence" if {"ChEMBL", "PubChem"} & set(checked) else "failed"
+    return "not_checked"
+
+
 def classify_many(
     rows: list[tuple[str, str]],
     references: list[Reference],
@@ -241,11 +267,17 @@ def classify_many(
     health: Health | None = None,
     batch: int = 25,
     deadline: float | None = None,
+    workers: int = 3,
+    progress: Any = None,
 ) -> list[dict[str, Any]]:
     """Classify ``(inchikey, smiles)`` pairs; ChEMBL exact matches are looked up in batches.
 
-    With a ``deadline`` (``time.monotonic()`` value) no new compound is started after it; the
-    result is then shorter than ``rows`` and the caller leaves the rest ``not_checked``.
+    Up to ``workers`` structures are searched at once. Requests to one host are still spaced by
+    ``sources._gate``, so the public services' limits are respected. With a ``deadline``
+    (``time.monotonic()`` value) no new compound is started after it. The result is the longest
+    prefix of ``rows`` that finished; the caller leaves the rest ``not_checked``. A failed lookup
+    stays ``insufficient_evidence``; it is never turned into "not found".
+    ``progress(done, total, result)`` is called as each structure finishes.
     """
     health = health or Health()
     hits: dict[str, Any] = {}
@@ -255,18 +287,37 @@ def classify_many(
             if health.down("ChEMBL"):
                 break
             try:
+                health.current = "ChEMBL"
                 hits |= chembl.molecules_by_inchikeys(keys)
                 health.ok("ChEMBL")
             except sources.SourceError as exc:
                 health.fail("ChEMBL")
                 hits |= dict.fromkeys(keys, exc)
-    out: list[dict[str, Any]] = []
-    for k, smi in rows:
+    done = 0
+    lock = threading.Lock()
+
+    def one(item: tuple[str, str]) -> dict[str, Any] | None:
+        nonlocal done
+        k, smi = item
         if deadline is not None and time.monotonic() > deadline:
-            break
-        out.append(
-            classify(
-                k, smi, references, online=online, chembl_hit=hits.get(k, _UNSET), health=health
-            )
+            return None
+        r = classify(
+            k, smi, references, online=online, chembl_hit=hits.get(k, _UNSET), health=health
         )
+        with lock:
+            done += 1
+            if progress:
+                progress(done, len(rows), r)
+        return r
+
+    if workers <= 1 or len(rows) <= 1:
+        results = [one(x) for x in rows]
+    else:
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            results = list(pool.map(one, rows))
+    out: list[dict[str, Any]] = []
+    for r in results:
+        if r is None:
+            break
+        out.append(r)
     return out

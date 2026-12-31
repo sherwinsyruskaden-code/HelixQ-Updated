@@ -308,8 +308,18 @@ def run(
     for i in range(0, len(order), cfg.novelty_pool):
         batch = order.iloc[i : i + cfg.novelty_pool]
         rows = [(r.inchikey, r.smiles) for r in batch.itertuples()]
+        base_n = sum(len(p) for p in parts)
+
+        def tick(done: int, total: int, r: dict, base_n: int = base_n) -> None:
+            if done % 5 == 0:
+                say(
+                    6,
+                    STAGES[6],
+                    f"{base_n + done} of up to {len(order)} searched ({health.current})",
+                )
+
         res_b = novelty.classify_many(
-            rows, refs, online=cfg.online_novelty, health=health, deadline=deadline
+            rows, refs, online=cfg.online_novelty, health=health, deadline=deadline, progress=tick
         )
         if res_b:
             parts.append(pd.DataFrame(res_b, index=batch.index[: len(res_b)]))

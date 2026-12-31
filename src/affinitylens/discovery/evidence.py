@@ -111,6 +111,7 @@ def build(
     report |= {
         "target": target.key,
         "accession": target.accession,
+        "borrowed_from": (target.identification or {}).get("reference_accession"),
         "chembl_target": target.chembl_target,
         "measurement": std_type,
         "endpoint_definition": (

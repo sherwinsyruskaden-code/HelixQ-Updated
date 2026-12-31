@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from affinitylens.discovery import blast, chembl, resolve, sources, targets, uniprot
+from affinitylens.discovery import blastjobs, chembl, resolve, sources, targets, uniprot, variants
 
 SEQ = "MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQAPILSRVGDGTQDNLSGAEKAVQVKVKALPDAQ"
 
@@ -30,7 +30,12 @@ def net(monkeypatch):
     monkeypatch.setattr(resolve, "_match_demo", lambda s: None)
     monkeypatch.setattr(uniprot, "exact_accessions", lambda s: ["P56817"])
     monkeypatch.setattr(uniprot, "entry", lambda a: entry(a))
-    monkeypatch.setattr(targets, "target_from_uniprot", lambda a, **k: t)
+
+    def from_uniprot(a, **k):
+        t.key = k.get("key", "p56817")
+        return t
+
+    monkeypatch.setattr(targets, "target_from_uniprot", from_uniprot)
     monkeypatch.setattr(chembl, "target_candidates", lambda a, o="": [cand("CHEMBL4822")])
     return t
 
@@ -44,6 +49,7 @@ def test_exact_sequence_is_identified_and_mapped_to_one_chembl_target(net) -> No
     )
     assert r.target is net and r.target.chembl_target == "CHEMBL4822" and not r.problem
     assert r.target.identification["status"] == "exact" and r.sequence["length"] == len(SEQ)
+    assert r.target.identification["basis"] == "exact_target"
 
 
 def test_bad_sequence_never_reaches_the_network(monkeypatch) -> None:
@@ -66,33 +72,74 @@ def _hit(identity, coverage):
 
 def test_a_merely_similar_protein_is_reported_but_never_borrowed(net, monkeypatch) -> None:
     monkeypatch.setattr(uniprot, "exact_accessions", lambda s: [])
-    monkeypatch.setattr(blast, "search", lambda s, **k: _hit(0.62, 0.95))
+    monkeypatch.setattr(blastjobs, "search", lambda s, **k: _hit(0.62, 0.95))
     r = resolve.identify(SEQ)
     assert r.target is None and r.match["status"] == "similar"
     assert r.match["identity"] == 0.62 and r.match["evalue"] == 1e-40
-    assert "not the same protein" in r.problem and "not borrowed" in r.problem
+    assert "not borrowed" in r.problem and r.match["category"] == variants.HOMOLOGOUS
 
 
-def test_a_close_variant_uses_the_reference_and_says_so(net, monkeypatch) -> None:
+def test_a_close_variant_is_exploratory_and_never_shares_the_reference_model(
+    net, monkeypatch
+) -> None:
     monkeypatch.setattr(uniprot, "exact_accessions", lambda s: [])
-    monkeypatch.setattr(blast, "search", lambda s, **k: _hit(0.98, 0.99))
-    r = resolve.identify(SEQ)
-    assert r.target is net and r.match["status"] == "similar"
-    assert any("variant" in w for w in r.warnings) and "Close variant" in r.how
+    monkeypatch.setattr(blastjobs, "search", lambda s, **k: _hit(0.98, 0.99))
+    query = SEQ[:10] + ("A" if SEQ[10] != "A" else "G") + SEQ[11:]  # one substitution
+    r = resolve.identify(query)
+    assert r.target is net and r.match["category"] == variants.VERY_CLOSE
+    assert r.target.key.startswith("p56817_v") and r.target.key != "p56817"
+    ident = r.target.identification
+    assert ident["basis"] == "homology_assisted" and ident["reference_accession"] == "P56817"
+    assert ident["changes"]["substitutions"][0]["position"] == 11
+    assert any("borrowed" in w for w in r.warnings) and "Very close" in r.how
+
+
+def test_a_change_on_an_annotated_site_refuses_the_prediction(net, monkeypatch) -> None:
+    monkeypatch.setattr(uniprot, "exact_accessions", lambda s: [])
+    monkeypatch.setattr(blastjobs, "search", lambda s, **k: _hit(0.98, 0.99))
+    e = entry() | {
+        "features": [{"type": "Active site", "start": 11, "end": 11, "description": "x"}]
+    }
+    monkeypatch.setattr(uniprot, "entry", lambda a: e)
+    query = SEQ[:10] + ("A" if SEQ[10] != "A" else "G") + SEQ[11:]
+    r = resolve.identify(query)
+    assert r.target is None and "annotated functional site" in r.problem
+    assert r.match["variant"]["site_check"]["hits"][0]["type"] == "Active site"
+
+
+def test_a_different_organism_or_ambiguous_species_is_not_treated_as_a_variant(
+    net, monkeypatch
+) -> None:
+    monkeypatch.setattr(uniprot, "exact_accessions", lambda s: [])
+    monkeypatch.setattr(blastjobs, "search", lambda s, **k: _hit(0.98, 0.99))
+    r = resolve.identify(SEQ[:5] + "W" + SEQ[6:], organism="Mus musculus")
+    assert r.target is None and r.match["category"] == variants.HOMOLOGOUS
+    two = [
+        *_hit(0.98, 0.99),
+        _hit(0.975, 0.99)[0] | {"organism": "Mus musculus", "accession": "Q1"},
+    ]
+    monkeypatch.setattr(blastjobs, "search", lambda s, **k: two)
+    r = resolve.identify(SEQ[:5] + "W" + SEQ[6:])
+    assert r.target is None and "several species" in r.problem
 
 
 def test_failed_or_empty_similarity_search_is_not_a_guess(net, monkeypatch) -> None:
     monkeypatch.setattr(uniprot, "exact_accessions", lambda s: [])
 
     def down(s, **k):
-        raise sources.SourceError("NCBI down")
+        raise blastjobs.BlastError("NCBI down", "timed_out", "0" * 32)
 
-    monkeypatch.setattr(blast, "search", down)
+    monkeypatch.setattr(blastjobs, "search", down)
     r = resolve.identify(SEQ)
     assert r.target is None and r.match["status"] == "search_failed" and "NCBI down" in r.problem
-    monkeypatch.setattr(blast, "search", lambda s, **k: [])
+    assert "does not mean no similar protein exists" in r.problem
+    monkeypatch.setattr(blastjobs, "search", lambda s, **k: [])
     r = resolve.identify(SEQ)
-    assert r.target is None and "Nothing was guessed" in r.problem
+    assert (
+        r.target is None
+        and "Nothing was guessed" in r.problem
+        and r.match["category"] == variants.NONE
+    )
 
 
 def test_uniprot_outage_is_reported(net, monkeypatch) -> None:

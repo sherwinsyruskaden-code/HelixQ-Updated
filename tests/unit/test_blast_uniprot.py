@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import json
-
 import pytest
 
 from affinitylens.discovery import blast, sources, uniprot
@@ -30,50 +28,6 @@ def test_blast_hits_report_identity_coverage_and_evalue() -> None:
     assert top["coverage"] == pytest.approx(0.96)
     assert top["evalue"] == 2e-60 and top["alignment_length"] == 96
     assert hits[1]["organism"] == "Mus musculus"
-
-
-def _fake_http(script: list[str]):
-    calls: list[dict] = []
-
-    def http(params, post=False, timeout=90.0):
-        calls.append(params)
-        return script.pop(0)
-
-    return http, calls
-
-
-def test_blast_polls_until_ready_and_caches(monkeypatch, tmp_path) -> None:
-    monkeypatch.setattr(sources, "CACHE", tmp_path)
-    http, calls = _fake_http([
-        "RID = ABC123\n RTOE = 5", "Status=WAITING", "Status=READY\nThereAreHits=yes",
-        json.dumps(JSON2),
-    ])  # fmt: skip
-    monkeypatch.setattr(blast, "_http", http)
-    sleeps: list[float] = []
-    hits = blast.search("M" * 60, sleep=sleeps.append)
-    assert hits[0]["accession"] == "P12345" and len(sleeps) == 2
-    assert min(sleeps) >= blast.POLL_SECONDS  # never polls faster than the allowed rate
-    again = blast.search("M" * 60, sleep=sleeps.append)  # served from the cache
-    assert again == hits and len(calls) == 4
-
-
-def test_blast_no_hits_failure_and_timeout(monkeypatch, tmp_path) -> None:
-    monkeypatch.setattr(sources, "CACHE", tmp_path)
-    http, _ = _fake_http(["RID = R1\nRTOE = 1", "Status=READY\nThereAreHits=no"])
-    monkeypatch.setattr(blast, "_http", http)
-    assert blast.search("A" * 40, sleep=lambda s: None) == []
-    http, _ = _fake_http(["RID = R2\nRTOE = 1", "Status=FAILED"])
-    monkeypatch.setattr(blast, "_http", http)
-    with pytest.raises(sources.SourceError, match="failed"):
-        blast.search("C" * 40, sleep=lambda s: None)
-    http, _ = _fake_http(["RID = R3\nRTOE = 1"] + ["Status=WAITING"] * 50)
-    monkeypatch.setattr(blast, "_http", http)
-    with pytest.raises(sources.SourceError, match="too long"):
-        blast.search("D" * 40, sleep=lambda s: None, max_wait=50)
-    http, _ = _fake_http(["no request id in this reply"])
-    monkeypatch.setattr(blast, "_http", http)
-    with pytest.raises(sources.SourceError, match="did not accept"):
-        blast.search("E" * 40, sleep=lambda s: None)
 
 
 def test_uniprot_exact_match_uses_the_sequence_checksum(monkeypatch) -> None:

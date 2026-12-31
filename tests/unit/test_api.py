@@ -139,7 +139,7 @@ def test_identify_flow_and_background_similarity(monkeypatch) -> None:
     seq = "MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQAPIL"
     calls = []
 
-    def fake(raw, *, similarity=True, chembl_target=None, say=None):
+    def fake(raw, *, similarity=True, chembl_target=None, organism=None, say=None):
         calls.append(similarity)
         if not similarity:
             return resolve.Resolved(

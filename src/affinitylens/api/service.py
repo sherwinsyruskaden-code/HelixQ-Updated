@@ -17,6 +17,7 @@ import pandas as pd
 
 from affinitylens.api import jobstore
 from affinitylens.discovery import (
+    blastjobs,
     chembl,
     chemcheck,
     evidence,
@@ -283,15 +284,27 @@ def review_close(run: Path, n: int) -> dict[str, Any]:
     return doc | {"summary": review.summary(doc), "unit": entry(run)["unit"]}
 
 
+def _save_csv(df: pd.DataFrame, path: Path) -> None:
+    tmp = path.with_suffix(".tmp")
+    df.to_csv(tmp, index=False)
+    tmp.replace(path)
+
+
 def recheck_novelty(
-    run: Path, mode: str = "retry", limit: int = 60, seconds: float = 150.0
+    run: Path,
+    mode: str = "retry",
+    limit: int = 60,
+    seconds: float = 150.0,
+    progress=None,
+    chunk: int = 12,
 ) -> dict[str, Any]:
     """Look up candidates whose novelty is still open, then re-select the shortlist.
 
     ``retry`` re-asks only candidates whose lookup failed (``insufficient_evidence``);
     ``more`` also checks best-scoring candidates that were never sent (``not_checked``).
     A lookup that fails again stays ``insufficient_evidence``; nothing is ever promoted to novel
-    without a successful search.
+    without a successful search. Results are saved after every ``chunk`` structures, so an
+    interrupted check keeps everything it finished, and asking again skips those.
     """
     from affinitylens.discovery import novelty, pipeline
 
@@ -305,7 +318,7 @@ def recheck_novelty(
     todo = (
         df[df.novelty.isin(states)]
         .sort_values("score", ascending=False)
-        .head(max(1, min(limit, 120)))
+        .head(max(1, min(limit, 240)))
     )
     refs = [
         novelty.benchmark_reference(),
@@ -313,17 +326,30 @@ def recheck_novelty(
             "measured compounds for this target (ChEMBL)", set(pd.read_parquet(data_path).inchikey)
         ),
     ]
-    rows = [(r.inchikey, r.smiles) for r in todo.itertuples()]
-    res = novelty.classify_many(rows, refs, online=True, deadline=time.monotonic() + seconds)
-    changed = 0
-    for i, r in zip(todo.index, res, strict=False):
-        before = df.at[i, "novelty"]
-        for col, val in r.items():
-            if col not in df.columns:
-                df[col] = None
-            df[col] = df[col].astype(object)
-            df.at[i, col] = str(val) if isinstance(val, (list, dict)) else val
-        changed += before != r["novelty"]
+    health = novelty.Health()
+    deadline = time.monotonic() + seconds
+    changed = answered = 0
+    items = list(todo.itertuples())
+    for c0 in range(0, len(items), chunk):
+        part = items[c0 : c0 + chunk]
+        rows = [(r.inchikey, r.smiles) for r in part]
+        res = novelty.classify_many(rows, refs, online=True, health=health, deadline=deadline)
+        for r_item, r in zip(part, res, strict=False):
+            i = r_item.Index
+            before = df.at[i, "novelty"]
+            for col, val in r.items():
+                if col not in df.columns:
+                    df[col] = None
+                df[col] = df[col].astype(object)
+                df.at[i, col] = str(val) if isinstance(val, (list, dict)) else val
+            changed += before != r["novelty"]
+        answered += len(res)
+        _save_csv(df, run / "all_candidates.csv")  # checkpoint
+        if progress:
+            progress({"asked": len(items), "answered": answered, "changed": int(changed),
+                      "source": health.current})  # fmt: skip
+        if len(res) < len(rows) or (health.down("ChEMBL") and health.down("PubChem")):
+            break
     pool = df[df.novelty == "potentially_novel"].copy()
     pool["warnings"] = pool["warnings"].apply(
         lambda v: ast.literal_eval(v) if isinstance(v, str) else []
@@ -346,15 +372,96 @@ def recheck_novelty(
         if st["stage"] == pipeline.STAGES[7]:
             st["detail"] = f"{len(sel)} candidates selected from {len(pool)} potentially novel ones"
     meta["selection"] = info | {"floor": floor}
-    df.to_csv(run / "all_candidates.csv", index=False)
+    _save_csv(df, run / "all_candidates.csv")
     sel.to_csv(run / "shortlist.csv", index=False)
     (run / "run.json").write_text(json.dumps(meta, indent=1, default=str))
     for f in run.glob("ui_entry*.json"):
         f.unlink()
     return {
-        "asked": len(rows), "answered": len(res), "changed": int(changed),
+        "asked": len(items), "answered": answered, "changed": int(changed),
         "counts": counts, "pool": len(pool), "shortlist": len(sel),
     }  # fmt: skip
+
+
+_nworkers: dict[str, threading.Thread] = {}
+_nlock = threading.Lock()
+
+
+def _nstate_path(run: Path) -> Path:
+    return run / "novelty_state.json"
+
+
+def novelty_state(run: Path) -> dict[str, Any]:
+    """Coverage of the database search for a run, and the state of any check in progress."""
+    from affinitylens.discovery import novelty
+
+    df = pd.read_csv(run / "all_candidates.csv")
+    if "novelty_checked" not in df.columns:
+        df["novelty_checked"] = None
+    groups = {"found": 0, "not_found": 0, "failed": 0, "insufficient_evidence": 0, "not_checked": 0}
+    for r in df.itertuples():
+        checked = ast.literal_eval(r.novelty_checked) if isinstance(r.novelty_checked, str) else []
+        groups[novelty.lookup_state({"novelty": r.novelty, "novelty_checked": checked})] += 1
+    total = len(df)
+    attempted = total - groups["not_checked"]
+    st: dict[str, Any] = {"status": "idle"}
+    p = _nstate_path(run)
+    if p.exists():
+        st = json.loads(p.read_text())
+        alive = _nworkers.get(run.name)
+        if st.get("status") == "running" and not (alive and alive.is_alive()):
+            st |= {"status": "interrupted", "message": "The server stopped during this check. Finished lookups are kept; start it again to continue."}  # fmt: skip
+    pending = max(0, st.get("asked", 0) - st.get("answered", 0)) if st["status"] == "running" else 0
+    out = {
+        "run": run.name, "total": total, "coverage": round(attempted / total, 4) if total else 0.0,
+        "counts": groups | {"pending": pending}, "attempted": attempted, "worker": st,
+        "policy": "Candidates are searched best score first, with a share reserved for BRICS recombinants. Lookups are spaced to respect the public services' limits.",
+    }  # fmt: skip
+    if st.get("status") == "running" and st.get("answered", 0) >= 10:
+        el = time.time() - st.get("started", time.time())
+        if el >= 30:
+            out["eta_seconds"] = round((st["asked"] - st["answered"]) * el / st["answered"])
+    return out
+
+
+def novelty_start(run: Path, mode: str = "retry", limit: int = 60) -> dict[str, Any]:
+    """Run a novelty check in the background. A check already running is returned, not duplicated."""
+    with _nlock:
+        alive = _nworkers.get(run.name)
+        if alive and alive.is_alive():
+            return novelty_state(run)
+        if any(t.is_alive() for t in _nworkers.values()):
+            raise ValueError("Another novelty check is running. Wait for it to finish.")
+        state = {"status": "running", "mode": mode, "started": time.time(), "updated": time.time(),
+                 "asked": 0, "answered": 0, "changed": 0, "source": "", "message": ""}  # fmt: skip
+        _nstate_path(run).write_text(json.dumps(state))
+
+        def save() -> None:
+            state["updated"] = time.time()
+            tmp = _nstate_path(run).with_suffix(".tmp")
+            tmp.write_text(json.dumps(state))
+            tmp.replace(_nstate_path(run))
+
+        def work() -> None:
+            try:
+                recheck_novelty(
+                    run, mode, limit, seconds=900.0,
+                    progress=lambda p: (state.update(p), save()),
+                )  # fmt: skip
+                state.update(status="finished", message="")
+            except Exception as exc:  # shown to the user
+                state.update(status="failed", message=f"{type(exc).__name__}: {exc}")
+            save()
+
+        # the total is known before the first lookup: the number of candidates this mode asks about
+        df = pd.read_csv(run / "all_candidates.csv", usecols=["novelty"])
+        want = ["insufficient_evidence"] + (["not_checked"] if mode == "more" else [])
+        state["asked"] = int(min(max(1, min(limit, 240)), df.novelty.isin(want).sum()))
+        save()
+        th = threading.Thread(target=work, daemon=True)
+        _nworkers[run.name] = th
+        th.start()
+    return novelty_state(run)
 
 
 # ---------------------------------------------------------------- identify and predict
@@ -399,9 +506,11 @@ def _preview(t: targets.Target) -> dict[str, Any] | None:
     }  # fmt: skip
 
 
-def identify(raw: str, chembl_target: str | None = None) -> dict[str, Any]:
+def identify(
+    raw: str, chembl_target: str | None = None, organism: str | None = None
+) -> dict[str, Any]:
     """Validate and identify a pasted protein. Slow similarity searches run in the background."""
-    found = resolve.identify(raw, similarity=False, chembl_target=chembl_target)
+    found = resolve.identify(raw, similarity=False, chembl_target=chembl_target, organism=organism)
     if not found.needs_similarity:
         return _identity_card(found)
     jid = uuid.uuid4().hex[:10]
@@ -414,7 +523,9 @@ def identify(raw: str, chembl_target: str | None = None) -> dict[str, Any]:
             _idjobs[jid]["message"] = m
 
         try:
-            res = resolve.identify(raw, similarity=True, chembl_target=chembl_target, say=say)
+            res = resolve.identify(
+                raw, similarity=True, chembl_target=chembl_target, organism=organism, say=say
+            )
             _idjobs[jid] |= {"state": "done", "result": _identity_card(res)}
         except Exception as exc:  # shown to the user
             _idjobs[jid] |= {"state": "error", "message": f"{type(exc).__name__}: {exc}"}
@@ -472,7 +583,8 @@ def predict(target_key: str, smiles: str) -> dict[str, Any]:
         "high": round(float(p.high), 2), "spread": round(float(p.spread), 3),
         "nearest_training_similarity": round(float(p.nearest_training_similarity), 2),
         "half_width": round(float(p.half_width), 2), "support": sup,
-        "exploratory": exploratory, "interval_clipped": bool(p.interval_clipped),
+        "exploratory": exploratory, "basis": (sup or {}).get("basis"),
+        "basis_label": (sup or {}).get("basis_label"), "interval_clipped": bool(p.interval_clipped),
         "nearest_measured": _measured(p), "in_domain": bool(p.in_domain), "feasibility": chk.get("feasibility"),
         "warnings": list(chk.get("warnings") or []), "qed": _num(pd.Series(chk), "qed"),
         "sa": _num(pd.Series(chk), "sa_score"), "mw": _num(pd.Series(chk), "mol_weight", 0),
@@ -539,6 +651,14 @@ def recent_jobs(n: int = 5) -> list[dict[str, Any]]:
         live = JOBS.get(d["id"])
         out.append(live.public() if live else d)
     return out
+
+
+def blast_status() -> list[dict[str, Any]]:
+    return blastjobs.recent(10)
+
+
+def blast_retry(jid: str) -> dict[str, Any]:
+    return blastjobs.public(blastjobs.retry(jid))
 
 
 def recover() -> int:

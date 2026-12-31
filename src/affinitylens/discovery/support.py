@@ -83,8 +83,7 @@ def _result(tier: str, summary: str, checks: list[dict[str, Any]], **extra: Any)
     }  # fmt: skip
 
 
-def assess(target: Target | None, problem: str | None = None) -> dict[str, Any]:
-    """Support tier and the individual checks behind it, for one resolved target."""
+def _assess(target: Target | None, problem: str | None = None) -> dict[str, Any]:
     if target is None:
         return _result("unresolved", problem or "The protein could not be identified.", [])
     checks = [
@@ -252,3 +251,69 @@ def assess(target: Target | None, problem: str | None = None) -> dict[str, Any]:
         dataset=dataset,
         model=model,
     )
+
+
+BASIS_LABELS = {
+    "exact_target": "Exact target",
+    "variant_specific": "Variant-specific",
+    "homology_assisted": "Homology-assisted",
+    "unsupported": "Unsupported",
+}
+
+
+def assess(target: Target | None, problem: str | None = None) -> dict[str, Any]:
+    """Support tier plus the *evidence basis*, so a variant never looks like its reference.
+
+    * exact target: the sequence is the target's own; a validated tier is earned by its own data.
+    * homology assisted: a close variant using the reference protein's measurements. It can pass
+      the same statistical checks, but is never reported as validated for the variant.
+    * unsupported: no usable model.
+    """
+    r = _assess(target, problem)
+    ident = (target.identification if target else None) or {}
+    basis = ident.get("basis") or "exact_target"
+    if r["tier"] in ("insufficient_data", "no_model", "unresolved"):
+        basis = "unsupported"
+    if basis == "homology_assisted":
+        ref = ident.get("reference_accession", "the reference protein")
+        r["variant"] = {
+            k: ident.get(k)
+            for k in (
+                "reference_accession",
+                "identity",
+                "coverage",
+                "evalue",
+                "changes",
+                "site_check",
+            )
+        }
+        r["checks"].insert(
+            1,
+            _check(
+                "Evidence basis",
+                None,
+                f"Your sequence is a variant of {ref}. Its measurements are borrowed; binding may differ.",
+                warn=True,
+            ),
+        )
+        if r["tier"] in ("validated", "unvalidated"):
+            passed = r["tier"] == "validated"
+            r |= {
+                "tier": "unvalidated", "state": "exploratory" if r.get("trained") else r["state"],
+                "label": "Homology-assisted exploratory", "predictions_ok": False,
+                "summary": (
+                    "This model uses measurements for the reference protein "
+                    f"{ref}. "
+                    + ("It passed the statistical checks on that borrowed data, but those checks "
+                       "do not describe your variant, so it is never counted as validated. " if passed else "")
+                    + "Predictions are exploratory."
+                ),
+            }  # fmt: skip
+    r["basis"] = basis
+    r["basis_label"] = (
+        "Exact-target validated" if basis == "exact_target" and r["tier"] == "validated"
+        else "Exact target, exploratory" if basis == "exact_target" and r["tier"] == "unvalidated"
+        else "Homology-assisted exploratory" if basis == "homology_assisted"
+        else "Unsupported"
+    )  # fmt: skip
+    return r

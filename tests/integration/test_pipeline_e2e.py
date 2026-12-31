@@ -288,7 +288,7 @@ def test_new_protein_from_sequence_to_diverse_shortlist(world, monkeypatch, tmp_
     import time
 
     from affinitylens.api import jobstore, service
-    from affinitylens.discovery import blast, chembl, evidence, resolve, targets, uniprot
+    from affinitylens.discovery import blastjobs, chembl, evidence, resolve, targets, uniprot
 
     seq = "MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQAPILSRVGDGTQDNLSGAEKAVQVKVKALPDAQ"
     t = Target(key="q00001", disease="", name="Fixture kinase", organism="none", accession="Q00001",
@@ -302,7 +302,9 @@ def test_new_protein_from_sequence_to_diverse_shortlist(world, monkeypatch, tmp_
     monkeypatch.setattr(uniprot, "entry", lambda a: {"accession": "Q00001", "name": "Fixture kinase",
         "organism": "none", "reviewed": True, "genes": [], "function": "", "length": len(seq),
         "sequence": seq, "n_structures": 0, "pdb": [], "taxon_id": 0})  # fmt: skip
-    monkeypatch.setattr(blast, "search", lambda *a, **k: pytest.fail("exact match needs no BLAST"))
+    monkeypatch.setattr(
+        blastjobs, "search", lambda *a, **k: pytest.fail("exact match needs no BLAST")
+    )
     monkeypatch.setattr(targets, "target_from_uniprot", lambda a, **k: t)
     monkeypatch.setattr(chembl, "target_candidates", lambda a, o="": [{
         "chembl_id": "CHEMBLQ", "name": "Fixture kinase", "organism": "none", "type": "SINGLE PROTEIN",

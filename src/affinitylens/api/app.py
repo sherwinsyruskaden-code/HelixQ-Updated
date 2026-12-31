@@ -17,7 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from affinitylens.api import service
-from affinitylens.discovery import pipeline, rank, review
+from affinitylens.discovery import blastjobs, pipeline, rank, review, sources
 from affinitylens.discovery.sources import ROOT
 
 
@@ -29,6 +29,7 @@ def _prewarm() -> None:
 
 @asynccontextmanager
 async def _lifespan(_app: FastAPI):
+    blastjobs.recover()  # resume similarity searches still waiting on NCBI
     service.recover()  # a search left running by a previous process is not running any more
     threading.Thread(target=_prewarm, daemon=True).start()
     yield
@@ -42,6 +43,7 @@ app = FastAPI(
 class IdentifyIn(BaseModel):
     sequence: str = Field(min_length=1, max_length=20000)
     chembl_target: str | None = Field(default=None, pattern=r"^CHEMBL[0-9]{1,9}$")
+    organism: str | None = Field(default=None, max_length=80)
 
 
 KEY = r"^[A-Za-z0-9_]{1,64}$"  # target keys name folders, so they may not contain path characters
@@ -123,7 +125,22 @@ def run_entry(name: str) -> JSONResponse:
 
 @app.post("/api/identify")
 def identify(body: IdentifyIn) -> dict:
-    return service.identify(body.sequence, body.chembl_target)
+    return service.identify(body.sequence, body.chembl_target, body.organism)
+
+
+@app.get("/api/blast")
+def blast_list() -> list:
+    return service.blast_status()
+
+
+@app.post("/api/blast/{jid}/retry")
+def blast_retry(jid: str) -> dict:
+    if not re.fullmatch(r"[a-f0-9]{32}", jid):
+        raise HTTPException(404, "No such search")
+    try:
+        return service.blast_retry(jid)
+    except sources.SourceError as exc:
+        raise HTTPException(409, str(exc)) from exc
 
 
 @app.get("/api/identify/{jid}")
@@ -177,6 +194,19 @@ def cancel(job_id: str) -> dict:
 def recheck(name: str, body: RecheckIn) -> dict:
     try:
         return service.recheck_novelty(_run(name), body.mode, body.limit)
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
+@app.get("/api/runs/{name}/novelty")
+def novelty_get(name: str) -> dict:
+    return service.novelty_state(_run(name))
+
+
+@app.post("/api/runs/{name}/novelty")
+def novelty_post(name: str, body: RecheckIn) -> dict:
+    try:
+        return service.novelty_start(_run(name), body.mode, body.limit)
     except ValueError as exc:
         raise HTTPException(409, str(exc)) from exc
 

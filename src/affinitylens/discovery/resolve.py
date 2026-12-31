@@ -5,10 +5,11 @@ The steps, in order, each reported to the user:
 1. *Validate* the text (:mod:`seqinput`): standard amino acids only, nothing repaired silently.
 2. *Compare with the demonstration targets* (MMseqs2).
 3. *Exact match*: UniParc checksum, then the UniProtKB entry (accession, name, organism, reviewed).
-4. *Similarity*: if nothing is identical, NCBI BLAST against Swiss-Prot reports the closest proteins.
-   A close **variant** (>= 95 % identity over >= 90 % of the sequence) may use that protein's
-   measurements, and is labelled as a variant. Anything less similar is reported as information only:
-   sharing part of a sequence does not mean sharing activity, so no data is borrowed.
+4. *Similarity*: if nothing is identical, NCBI BLAST against Swiss-Prot reports the closest proteins
+   and :mod:`variants` classifies the relation. A very close **variant** may use the reference
+   protein's measurements only as exploratory, homology-assisted evidence under its own key (it never
+   inherits the reference's validated model), and not at all if a change lies on an annotated
+   functional site. Anything less similar is reported as information only.
 5. *ChEMBL target*: every record listing the accession is ranked with its reasons. If exactly one
    single-protein record of the right organism has binding data it is used; if several remain, the
    user must choose; the first search result is never picked silently.
@@ -26,7 +27,15 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from affinitylens.discovery import blast, chembl, seqinput, sources, targets, uniprot
+from affinitylens.discovery import (
+    blastjobs,
+    chembl,
+    seqinput,
+    sources,
+    targets,
+    uniprot,
+    variants,
+)
 
 IDENT, COVER = 0.95, 0.90  # a close variant of a known protein
 Say = Callable[[str], None]
@@ -98,6 +107,7 @@ def identify(
     *,
     similarity: bool = True,
     chembl_target: str | None = None,
+    organism: str | None = None,
     say: Say | None = None,
 ) -> Resolved:
     note = say or (lambda m: None)
@@ -111,15 +121,24 @@ def identify(
     demo = _match_demo(seq)
     if demo is not None:
         d, ident, cov = demo
-        t = copy.copy(d)
-        label = "exact" if ident == 1.0 and cov == 1.0 else "variant"
-        t.identification = {"status": "demo", "identity": ident, "coverage": cov}
-        how = f"Matches {t.name} ({t.accession}) in the verified target list" + (
-            "." if label == "exact" else f" (a variant: {ident:.0%} identity over {cov:.0%})."
-        )
-        match = {"status": "demo", "accession": t.accession, "name": t.name,
-                 "organism": t.organism, "identity": ident, "coverage": cov, "reviewed": True}  # fmt: skip
-        return Resolved(t, how, match=match, **base)
+        if ident == 1.0 and cov == 1.0:
+            t = copy.copy(d)
+            t.identification = {"status": "demo", "identity": 1.0, "coverage": 1.0,
+                                "basis": "exact_target", "category": variants.EXACT}  # fmt: skip
+            how = f"Matches {t.name} ({t.accession}) in the verified target list."
+            match = {"status": "demo", "accession": t.accession, "name": t.name,
+                     "organism": t.organism, "identity": 1.0, "coverage": 1.0, "reviewed": True,
+                     "category": variants.EXACT}  # fmt: skip
+            return Resolved(t, how, match=match, **base)
+        try:
+            ref = uniprot.entry(d.accession)
+        except (sources.SourceError, KeyError):
+            ref = {"accession": d.accession, "name": d.name, "organism": d.organism,
+                   "sequence": d.sequence, "features": [], "reviewed": True, "function": "",
+                   "n_structures": 0, "pdb": []}  # fmt: skip
+        top = {"accession": d.accession, "title": d.name, "organism": d.organism, "identity": ident,
+               "coverage": cov, "evalue": None, "alignment_length": None}  # fmt: skip
+        return _variant(raw, seq, top, [top], chembl_target, base, note, organism, ref)
 
     note("Looking for an identical sequence in UniProt")
     try:
@@ -158,68 +177,106 @@ def identify(
 
     note("No identical sequence. Searching for similar proteins (NCBI BLAST, a few minutes)")
     try:
-        hits = blast.search(seq, say=note)
-    except sources.SourceError as exc:
+        hits = blastjobs.search(seq, say=note)
+    except blastjobs.BlastError as exc:
         return Resolved(
-            None, "", f"No identical protein, and the similarity search failed: {exc}",
-            match={"status": "search_failed"}, **base,
+            None, "",
+            f"The similarity search did not finish ({exc.state.replace('_', ' ')}): {exc}. "
+            "This does not mean no similar protein exists.",
+            match={"status": "search_failed", "blast": _blast_info(exc)},
+            **base,
         )  # fmt: skip
+    except sources.SourceError as exc:
+        return Resolved(None, "", f"No identical protein, and the similarity search failed: {exc}",
+                        match={"status": "search_failed"}, **base)  # fmt: skip
     if not hits:
         return Resolved(
             None, "",
-            "No similar protein was found in Swiss-Prot. Nothing was guessed, and without a "
+            "BLAST found no significant similarity in Swiss-Prot. Nothing was guessed, and without a "
             "known protein there are no measurements to learn from.",
-            match={"status": "none", "hits": []}, **base,
+            match={"status": "none", "category": variants.NONE, "category_label": variants.LABEL[variants.NONE], "hits": []},
+            **base,
         )  # fmt: skip
-    top = hits[0]
-    match = {"status": "similar", "hits": hits, **{k: top[k] for k in (
-        "accession", "organism", "identity", "coverage", "evalue", "alignment_length")}}  # fmt: skip
-    match["name"] = top["title"]
-    if top["identity"] < IDENT or top["coverage"] < COVER:
+    return _variant(raw, seq, hits[0], hits, chembl_target, base, note, organism, None)
+
+
+def _blast_info(exc: blastjobs.BlastError) -> dict[str, Any]:
+    doc = blastjobs.get(exc.job)
+    return blastjobs.public(doc) if doc else {"id": exc.job, "state": exc.state, "retryable": True}
+
+
+def _variant(
+    raw: str, seq: str, top: dict[str, Any], hits: list[dict[str, Any]], select: str | None,
+    base: dict[str, Any], note: Say, organism: str | None, ref: dict[str, Any] | None,
+) -> Resolved:  # fmt: skip
+    """Classify the relation to the closest known protein and decide what may be used."""
+    differs = bool(organism) and organism.strip().lower() not in top["organism"].lower()  # type: ignore[union-attr]
+    kw = {"identity": top["identity"], "coverage": top["coverage"], "evalue": top["evalue"],
+          "ambiguous_organism": variants.ambiguous(hits), "organism_differs": differs}  # fmt: skip
+    pre = variants.classify(**kw)
+    match: dict[str, Any] = {
+        "status": "similar", "hits": hits, "category": pre["category"], "category_label": pre["label"],
+        **{k: top.get(k) for k in ("accession", "organism", "identity", "coverage", "evalue", "alignment_length")},
+        "name": top.get("title", ""),
+    }  # fmt: skip
+    seen = (
+        f"Closest known protein: {top.get('title', '')} ({top['accession']}, {top['organism']}), "
+        f"{top['identity']:.0%} identical over {top['coverage']:.0%} of your sequence"
+        + (f" (E-value {top['evalue']:.1g})." if top.get("evalue") is not None else ".")
+    )
+    if pre["category"] != variants.VERY_CLOSE:
         return Resolved(
-            None,
-            f"Closest known protein: {top['title']} ({top['accession']}, {top['organism']}), "
-            f"{top['identity']:.0%} identical over {top['coverage']:.0%} of your sequence "
-            f"(E-value {top['evalue']:.1g}).",
-            "A similar protein is not the same protein: similar sequences can behave very "
-            "differently, so its measurements are not borrowed. Only identical sequences or "
-            f"close variants (at least {IDENT:.0%} identity over {COVER:.0%} of the sequence) can be used.",
+            None, f"{pre['label']}. {seen}",
+            "Similar proteins can behave very differently, so its measurements are not borrowed. "
+            + " ".join(pre["reasons"]),
             match=match, **base,
         )  # fmt: skip
+    note("Comparing your sequence with the reference, residue by residue")
     try:
-        e = uniprot.entry(top["accession"])
+        e = ref or uniprot.entry(top["accession"])
     except (sources.SourceError, KeyError) as exc:
         return Resolved(None, "", f"Found {top['accession']} but could not read it: {exc}", match=match, **base)  # fmt: skip
-    base["warnings"].append(
-        f"Your sequence is a variant of {e['accession']} ({top['identity']:.0%} identity). "
-        "Measurements for the reference protein are used; they may not describe your variant."
-    )
-    how = (
-        f"Close variant of UniProt {e['accession']}: {e['name']} ({e['organism']}); "
-        f"{top['identity']:.0%} identical over {top['coverage']:.0%} of your sequence."
-    )
-    match |= {
-        "reviewed": e["reviewed"],
-        "function": e["function"],
-        "n_structures": e["n_structures"],
-    }
-    return _finish(raw, seq, e, match, how, chembl_target, base, note)
+    ch = variants.changes(seq, e["sequence"])
+    cls = variants.classify(**kw, change_list=ch, features=e.get("features"))
+    match |= {"reviewed": e["reviewed"], "function": e["function"], "n_structures": e["n_structures"],
+              "category": cls["category"], "category_label": cls["label"],
+              "variant": {"reference": e["accession"], "changes": ch, "site_check": cls.get("site_check"),
+                          "basis": cls["basis"], "cautions": cls["cautions"]}}  # fmt: skip
+    how = f"{cls['label']} of UniProt {e['accession']}: {e['name']} ({e['organism']}). {seen}"
+    if not cls["usable"]:
+        return Resolved(
+            None, how, "No prediction is made. " + " ".join(cls["reasons"]), match=match, **base
+        )
+    base["warnings"] = [*base["warnings"], *cls["cautions"]]
+    return _finish(raw, seq, e, match, how, select, base, note, variant=cls)
 
 
 def _finish(
     raw: str, seq: str, e: dict[str, Any], match: dict[str, Any], how: str,
-    select: str | None, base: dict[str, Any], note: Say,
+    select: str | None, base: dict[str, Any], note: Say, variant: dict[str, Any] | None = None,
 ) -> Resolved:  # fmt: skip
     note("Finding the ChEMBL target record")
+    sha = hashlib.sha256(seq.encode()).hexdigest()
+    key = e["accession"].lower() + (f"_v{sha[:8]}" if variant else "")
     try:
-        t = targets.target_from_uniprot(e["accession"], key=e["accession"].lower())
+        t = targets.target_from_uniprot(e["accession"], key=key)
         cands, needs_sel, problem = _choose_chembl(t, e, select)
     except (targets.SequenceError, sources.SourceError) as exc:
         return Resolved(None, how, f"Found {e['accession']}, but could not read its records: {exc}", match=match, **base)  # fmt: skip
     t.identification = {
         k: match.get(k)
         for k in ("status", "accession", "identity", "coverage", "evalue", "reviewed")
-    } | {"input_sha256": hashlib.sha256(seq.encode()).hexdigest()}
+    } | {"input_sha256": sha}
+    if variant:  # a variant never shares the reference's model or its validated status
+        t.sequence = seq
+        t.name = f"{t.name} (variant of {e['accession']}, homology-assisted)"
+        t.identification |= {
+            "basis": "homology_assisted", "category": variant["category"],
+            "reference_accession": e["accession"], "changes": match["variant"]["changes"],
+            "site_check": variant.get("site_check"),
+        }  # fmt: skip
+    else:
+        t.identification |= {"basis": "exact_target", "category": variants.EXACT}
     if e["pdb"]:
         t.notes.append("pdb:" + e["pdb"][0])
     if needs_sel:

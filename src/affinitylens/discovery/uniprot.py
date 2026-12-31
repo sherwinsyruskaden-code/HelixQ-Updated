@@ -11,7 +11,7 @@ from __future__ import annotations
 import hashlib
 from typing import Any
 
-from affinitylens.discovery import sources
+from affinitylens.discovery import sources, variants
 
 BASE = "https://rest.uniprot.org"
 
@@ -78,7 +78,16 @@ def entry(accession: str) -> dict[str, Any]:
     )
     pdb = [x["id"] for x in js.get("uniProtKBCrossReferences", []) if x["database"] == "PDB"]
     genes = [g["geneName"]["value"] for g in js.get("genes", []) if g.get("geneName")]
+    features = []
+    for f in js.get("features", []):
+        loc = f.get("location", {})
+        a, b = loc.get("start", {}).get("value"), loc.get("end", {}).get("value")
+        if f.get("type") in variants.SITE_TYPES and isinstance(a, int) and isinstance(b, int):
+            features.append(
+                {"type": f["type"], "start": a, "end": b, "description": f.get("description", "")}
+            )
     return {
+        "features": features,
         "accession": js["primaryAccession"],
         "name": name,
         "organism": js["organism"]["scientificName"],
