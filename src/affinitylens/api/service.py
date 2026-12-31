@@ -21,6 +21,7 @@ from affinitylens.discovery import (
     chembl,
     chemcheck,
     evidence,
+    external,
     pipeline,
     protein,
     rank,
@@ -381,6 +382,36 @@ def recheck_novelty(
         "asked": len(items), "answered": answered, "changed": int(changed),
         "counts": counts, "pool": len(pool), "shortlist": len(sel),
     }  # fmt: skip
+
+
+_xstate: dict[str, dict[str, Any]] = {}
+_xlock = threading.Lock()
+
+
+def external_get(key: str) -> dict[str, Any]:
+    """The stored independent-validation report for a target, and whether a check is running."""
+    st = _xstate.get(key) or {"state": "idle", "message": ""}
+    return {"state": st["state"], "message": st["message"], "report": external.load(key)}
+
+
+def external_start(key: str) -> dict[str, Any]:
+    """Run the independent validation in the background (one at a time; never duplicated)."""
+    with _xlock:
+        if any(s["state"] == "running" for s in _xstate.values()):
+            return external_get(key)
+        if not (external.DATA / f"{key}.report.json").exists():
+            raise ValueError("This target has no measured dataset yet.")
+        st = _xstate[key] = {"state": "running", "message": "Starting"}
+
+        def work() -> None:
+            try:
+                external.validate(key, say=lambda m: st.update(message=m))
+                st.update(state="done", message="")
+            except Exception as exc:  # shown to the user
+                st.update(state="error", message=f"{type(exc).__name__}: {exc}")
+
+        threading.Thread(target=work, daemon=True).start()
+    return external_get(key)
 
 
 _nworkers: dict[str, threading.Thread] = {}

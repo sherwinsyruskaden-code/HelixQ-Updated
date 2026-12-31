@@ -211,6 +211,23 @@ def novelty_post(name: str, body: RecheckIn) -> dict:
         raise HTTPException(409, str(exc)) from exc
 
 
+@app.get("/api/targets/{key}/external-validation")
+def external_get(key: str) -> dict:
+    if not re.fullmatch(KEY, key):
+        raise HTTPException(404, "No such target")
+    return service.external_get(key)
+
+
+@app.post("/api/targets/{key}/external-validation")
+def external_post(key: str) -> dict:
+    if not re.fullmatch(KEY, key):
+        raise HTTPException(404, "No such target")
+    try:
+        return service.external_start(key)
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
 @app.post("/api/runs/{name}/rerank")
 def rerank(name: str, body: RerankIn) -> dict:
     return service.rerank(_run(name), body.model_dump())
