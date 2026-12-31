@@ -159,3 +159,17 @@ under 20 hours old, otherwise it is resubmitted). The client identifies itself a
 * Public services (NCBI BLAST, ChEMBL, PubChem, BindingDB) can be slow or unavailable; the system
   says so and keeps what it has, but cannot make them faster.
 * Predictions concern binding strength to one protein, not efficacy or safety.
+
+## Verified live (31 December 2026)
+
+* **BACE1 (P56817) independent validation**: BindingDB returned 15,871 records; after the endpoint,
+  censoring, publication (347 of 441 publications shared with the training data, 5,557 records),
+  compound (5,791 records) and duplicate filters, 832 independent compounds from 281 scaffold groups
+  remained. MAE 0.77, RMSE 1.04, R² 0.59, Spearman 0.80 (95 % interval 0.77 to 0.83), Pearson 0.82;
+  90 % intervals covered 84 % of the independent values, below the nominal level. Status:
+  independently validated. The ChEMBL overlap lookups took about 25 minutes because the service was
+  returning gateway time-outs; they were retried and cached.
+* **NCBI BLAST**: a two-residue variant of BACE1 was submitted through the job system and received
+  an NCBI request id. NCBI had not finished after 30 minutes; the job ended as "Timed out" with a
+  message that this says nothing about similar proteins, and Retry resumed the same request id.
+  The similarity result itself could not be verified live; it is covered by recorded-response tests.
