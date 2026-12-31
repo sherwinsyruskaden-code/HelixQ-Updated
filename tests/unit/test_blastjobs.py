@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import json
 
 import pytest
@@ -163,3 +164,24 @@ def test_public_view_carries_a_plain_label(env, monkeypatch) -> None:
         and not p["retryable"]
         and "sequence" not in p
     )
+
+
+def test_status_checks_are_a_minute_apart_and_a_long_queue_is_reported(env, monkeypatch) -> None:
+    fake = Fake(["RID = R9\nRTOE = 27359"])  # NCBI quoting 7.6 hours, as it did on a busy day
+    monkeypatch.setattr(blast, "_http", fake)
+    jid = blastjobs.ensure(SEQ)["id"]
+    stamps = []
+    orig = blast.status
+
+    def spy(rid):
+        stamps.append(env.now())
+        return orig(rid)
+
+    monkeypatch.setattr(blast, "status", spy)
+    drive(env, jid)
+    doc = blastjobs.get(jid)
+    assert doc["state"] == "timed_out" and "says nothing about whether" in doc["error"]
+    assert "NCBI estimated about 7.6 hours" in doc["error"]
+    assert min(b - a for a, b in itertools.pairwise(stamps)) >= 60.0
+    assert fake.submissions == 1
+    assert blastjobs.public(doc)["rtoe"] == 27359.0

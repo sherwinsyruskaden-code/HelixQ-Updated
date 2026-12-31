@@ -20,7 +20,7 @@ from typing import Any
 from affinitylens.discovery import sources
 
 URL = "https://blast.ncbi.nlm.nih.gov/Blast.cgi"
-POLL_SECONDS = 15.0
+POLL_SECONDS = 60.0  # NCBI asks for at most one status check per search per minute
 MAX_WAIT = 600.0
 HITS = 5
 

@@ -100,6 +100,7 @@ def public(doc: dict[str, Any]) -> dict[str, Any]:
         "submitted_at",
         "updated",
         "history",
+        "rtoe",
     )
     out = {k: doc.get(k) for k in keys} | {
         "label": LABEL[doc["state"]], "length": len(doc["sequence"]),
@@ -108,6 +109,18 @@ def public(doc: dict[str, Any]) -> dict[str, Any]:
     }  # fmt: skip
     out["history"] = (doc.get("history") or [])[-8:]
     return out
+
+
+def _estimate(doc: dict[str, Any]) -> str:
+    """NCBI's own time estimate for the search, when it gave one, as text for a message."""
+    sec = float(doc.get("rtoe") or 0)
+    if sec < 60:
+        return ""
+    return f" (NCBI estimated {_span(sec)} when it accepted the search)"
+
+
+def _span(sec: float) -> str:
+    return f"about {sec / 3600:.1f} hours" if sec >= 5400 else f"about {round(sec / 60)} minutes"
 
 
 def _log(doc: dict[str, Any], msg: str) -> None:
@@ -142,8 +155,8 @@ def advance(doc: dict[str, Any], now: Callable[[], float] = time.time) -> dict[s
             doc["rid"], doc["rtoe"] = blast.submit(doc["sequence"])
             doc |= {"state": "submitted", "submitted_at": t, "attempts": doc["attempts"] + 1,
                     "deadline": t + MAX_TOTAL, "polls": 0, "errors": 0, "error": ""}  # fmt: skip
-            doc["next_poll"] = t + max(blast.POLL_SECONDS, min(doc["rtoe"], 60.0))
-            _log(doc, f"Submitted to NCBI as {doc['rid']}")
+            doc["next_poll"] = t + max(blast.POLL_SECONDS, min(doc["rtoe"], 120.0))
+            _log(doc, f"Submitted to NCBI as {doc['rid']}" + _estimate(doc))
         elif doc["state"] in ("submitted", "running"):
             if t < doc["next_poll"]:
                 return doc
@@ -160,12 +173,14 @@ def advance(doc: dict[str, Any], now: Callable[[], float] = time.time) -> dict[s
             elif t > (doc["deadline"] or 0):
                 doc |= {"state": "timed_out", "error": (
                     "NCBI had not finished after "
-                    f"{int(MAX_TOTAL // 60)} minutes. This says nothing about whether a similar "
-                    "protein exists; retry later.")}  # fmt: skip
+                    f"{int(MAX_TOTAL // 60)} minutes{_estimate(doc)}. This says nothing about "
+                    "whether a similar protein exists; retry later.")}  # fmt: skip
                 _log(doc, "Timed out while waiting")
             else:
                 doc["state"] = "running"
-                doc["next_poll"] = t + min(blast.POLL_SECONDS * 1.3 ** min(doc["polls"], 8), 60.0)
+                doc["next_poll"] = t + min(
+                    blast.POLL_SECONDS * (1 + doc["polls"] / 20), 2 * blast.POLL_SECONDS
+                )
     except sources.SourceError as exc:
         doc["errors"] += 1
         doc["error"] = str(exc)
