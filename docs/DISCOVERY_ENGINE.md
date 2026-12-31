@@ -235,19 +235,24 @@ checks wiring, not scientific accuracy.
 * Novelty is relative to the databases searched, at the time they were searched.
 * BRICS recombinants rarely rank high because they are further from measured chemistry.
 * Out-of-domain intervals under-cover (about 76 %).
-* Intervals are not bounded by what is physically plausible: a predicted pKi of 10.8 has an
-  interval up to 12.4.
+* Predictions and intervals are clipped to pActivity 0 to 13 and flagged when clipped.
 * Only about 2 % of generated candidates are sent to the databases in a run; the shortlist is
   chosen from those, so a better candidate among the unchecked ones can be missed.
 * The uncertainty evaluation used 3-member ensembles; production uses 5.
 * EGFR measurements mix assay conditions (40 % of replicated compounds disagree by more than a
   log unit).
-* Custom targets need a ChEMBL link; the first run downloads and trains (20 minutes or more) and
-  has not been run end to end through the interface in this phase.
+* Custom targets need a ChEMBL target with enough exact IC50/Ki/Kd data. The first run downloads and
+  trains (BACE1: 8 minutes for data, 32 in total). Live BLAST similarity search was unreliable
+  (queued over 7 minutes), so identification of sequences with no identical UniProt entry is only
+  tested with recorded replies.
 
 ## 10. Next steps (proposed)
 
 * Evaluate a protein-aware model for kinases against the per-target models before any combination.
 * Check novelty for the whole pool in the background and save the results for reuse.
-* Run a custom target end to end through the interface and record its validation.
 * Per-compound uncertainty that tracks error better than the spread between members.
+
+## 11. Custom protein support (implemented, tested)
+
+Paste or upload one protein sequence and the app works out what it is, finds its measured data,
+trains a model for it and runs the usual search. Full flow and rules: [CUSTOM_PROTEINS.md](CUSTOM_PROTEINS.md).

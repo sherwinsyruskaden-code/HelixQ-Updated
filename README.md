@@ -21,7 +21,7 @@ on that target's own ChEMBL data, checks novelty and feasibility separately, and
 varied candidates with 2D and 3D views, comparison and export. Models are labelled validated or
 exploratory by a written rule. Nothing is docked and 3D shapes are not binding poses.
 Details, limits and results: [docs/DISCOVERY.md](docs/DISCOVERY.md).
-Architecture, target-support rules, novelty and uncertainty evaluation, QUBO verification and limits: [docs/DISCOVERY_ENGINE.md](docs/DISCOVERY_ENGINE.md). The discovery models predict from chemical structure only; the protein sequence identifies the target and selects the model.
+Custom proteins: [docs/CUSTOM_PROTEINS.md](docs/CUSTOM_PROTEINS.md). Architecture, target-support rules, novelty and uncertainty evaluation, QUBO verification and limits: [docs/DISCOVERY_ENGINE.md](docs/DISCOVERY_ENGINE.md). The discovery models predict from chemical structure only; the protein sequence identifies the target and selects the model.
 
 **Run the app** (API plus the editorial front end):
 

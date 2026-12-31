@@ -30,7 +30,7 @@ def exact_accessions(sequence: str) -> list[str]:
     accs: list[str] = []
     for r in (js or {}).get("results", []):
         for a in r.get("uniProtKBAccessions", []):
-            a = a.split(".")[0]  # UniParc lists versioned accessions (P56817.1)
+            a = a.split(".")[0].split("-")[0]  # drop version (P56817.1) and isoform (P56817-2)
             if a not in accs:
                 accs.append(a)
     return _reviewed_first(accs)

@@ -89,7 +89,7 @@ def test_uniprot_exact_match_uses_the_sequence_checksum(monkeypatch) -> None:
 
     monkeypatch.setattr(sources, "get_json", get_json)
     accs = uniprot.exact_accessions("MKT" * 10)
-    assert accs == ["P56817", "P56817-2", "A0A024R3D7"]  # versions stripped, reviewed first
+    assert accs == ["P56817", "A0A024R3D7"]  # versions and isoforms collapsed, reviewed first
     assert seen["params"]["query"] == f"checksum:{uniprot.md5_of('MKT' * 10)}"
     assert len(uniprot.md5_of("MKT")) == 32
 
