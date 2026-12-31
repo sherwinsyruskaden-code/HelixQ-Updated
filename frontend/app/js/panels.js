@@ -2,6 +2,7 @@
 // measurements and model versions. Every control here calls an existing /api route.
 import { esc, f2, nf } from "./charts.js";
 import { $, $$ } from "./core.js";
+import { extCautionText } from "./extcaution.js";
 
 export const req = async (path, method = "GET", body) => {
   const r = await fetch(path, { method, headers: { "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -132,21 +133,20 @@ function calBlock(c) {
   return `<div>${src}${cal}</div>`;
 }
 
-export const externalNote = () => `<p class="msg" id="extNote" role="status" hidden></p>`;
+export const externalNote = () => `<p class="msg" data-extcaution role="status" hidden></p>`;
 
-// One line under the evidence summary: what the independent check found, so a model that passed its
-// own cross-validation but not a check on other publications is not shown as simply "validated".
+// Fills every [data-extcaution] line under root with what the independent check found, so a model that
+// passed its own cross-validation but not a check on other publications is not shown as simply "validated".
 export async function mountExternalNote(root, t) {
-  const el = $("#extNote", root);
-  if (!el) return;
+  const els = [...root.querySelectorAll("[data-extcaution]")];
+  if (!els.length) return;
   try {
-    const r = await req(`/api/targets/${t.key}/external-validation`);
-    const rep = r.report;
-    if (!rep || r.stale || !rep.metrics) return;
-    const m = rep.metrics, bad = rep.status === "failed_external" || rep.status === "inconclusive";
-    el.className = `msg ${bad ? "bad" : "ok"}`;
-    el.innerHTML = `<b>Independent check: ${esc(rep.label)}.</b> On ${nf(rep.n)} compounds measured in other publications, Spearman ${f2(m.spearman)} (RMSE ${f2(m.rmse)} against ${f2(m.baseline_train_mean?.rmse)} for guessing the training mean), and the 90 % intervals covered ${pc(m.interval_coverage)}.${rep.status === "failed_external" ? " Treat predictions for this target as exploratory. Assay and mutant differences inside BindingDB records may contribute." : ""} <a href="#extval" data-extlink>Details</a>`;
-    el.hidden = false;
+    const key = typeof t === "string" ? t : t.key;
+    const r = await req(`/api/targets/${key}/external-validation`);
+    if (r.stale) return;
+    const s = extCautionText(r.report);
+    if (!s) return;
+    for (const el of els) { el.className = `msg ${s.bad ? "bad" : "ok"}`; el.innerHTML = s.html; el.hidden = false; }
   } catch { /* the panel further down reports its own errors */ }
 }
 

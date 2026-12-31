@@ -152,9 +152,10 @@ export function compare(t, ids) {
 </section>
 <section class="sec" data-toc="Measured against each other" id="table">
   <div class="runhead"><span><b>&sect;&thinsp;2</b>&nbsp; Table</span><span>Model estimates, not measurements</span></div>
+  ${externalNote()}
   <div style="overflow-x:auto" class="rv" data-io><table class="dtable"><thead><tr><th scope="col" style="border-top:2px solid var(--ink)"></th>${list.map((c) => `<th scope="col" style="width:auto;border-top:2px solid var(--ink);color:var(--ink)">${c.id}</th>`).join("")}</tr></thead><tbody>${rows.map(([l, f]) => `<tr><th scope="row">${l}</th>${list.map((c) => `<td>${f(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
   <figure class="fig rv" data-io style="margin-top:44px">${dumbbell(t, list, { rowH: 46 })}${dumbbellLegend}<figcaption class="fig__cap"><b>Fig. 2</b><span>The selected candidates on one axis. The dashed line is the median of the measured actives for this target.</span></figcaption></figure>
   <p style="margin-top:30px"><a class="btn btn--ghost" href="#/results/${t.key}">Back to the results</a> &nbsp; <button class="btn btn--sm" id="expSel" type="button">Download these ${list.length} as CSV</button></p>
 </section>`;
-  return { title: "Side by side", html, folio: "Plate spread", mount: (root) => { $("#expSel", root).addEventListener("click", () => exportData(t, "csv", list)); return () => {}; } };
+  return { title: "Side by side", html, folio: "Plate spread", mount: (root) => { mountExternalNote(root, t); $("#expSel", root).addEventListener("click", () => exportData(t, "csv", list)); return () => {}; } };
 }

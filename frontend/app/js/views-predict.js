@@ -3,6 +3,7 @@ import { $, fitMols, arrow } from "./core.js";
 import { api } from "./live.js";
 import { mountViewer } from "./viewer.js";
 import { reliability, supportBanner } from "./reliability.js";
+import { externalNote, mountExternalNote } from "./panels.js";
 
 export function predict() {
   const html = `
@@ -35,13 +36,14 @@ export function predict() {
         if (r.error) { m.className = "msg bad"; m.textContent = r.error; $("#pout", root).innerHTML = ""; b.disabled = false; return; }
         m.textContent = "";
         const warn = r.warnings.length ? r.warnings.map(esc).join("; ") : "none";
-        $("#pout", root).innerHTML = `${supportBanner(r.support)}<div class="plateframe mol mol--bg">${molSVG(r.svg)}</div>
+        $("#pout", root).innerHTML = `${supportBanner(r.support)}${externalNote()}<div class="plateframe mol mol--bg">${molSVG(r.svg)}</div>
           <p class="pk num" style="font:300 clamp(2.6rem,4vw,3.6rem)/1 var(--f-display);margin:16px 0 0">${f1(r.pred)}<small style="font:500 12px var(--f-ui)"> predicted ${t.unit}</small></p>
           <p class="num" style="margin:4px 0 8px">90&nbsp;% interval ${f1(r.low)} to ${f1(r.high)}</p>
           ${strip(t, { pred: r.pred, low: r.low, high: r.high }, 320)}
           ${reliability(r, t.unit)}
           <dl class="facts" style="margin-top:14px"><dt>Structure rules</dt><dd>${esc(r.feasibility || "n/a")}</dd><dt>Warnings</dt><dd>${warn}</dd><dt>QED / SA score</dt><dd>${r.qed ?? "n/a"} / ${r.sa ?? "n/a"}</dd><dt>Nearest training compound</dt><dd>similarity ${f2(r.nearest_training_similarity)} ${r.in_domain ? "" : "(low: the estimate is weaker for structures unlike the training data)"}</dd></dl>
           <div class="vbox" id="pview" style="height:260px;margin-top:12px"></div><p class="note">Computed shape of the isolated molecule, not a binding pose.</p>`;
+        mountExternalNote($("#pout", root), key);
         fitMols($("#pout", root));
         if (viewer) viewer.destroy && viewer.destroy();
         if (r.conformer) viewer = mountViewer($("#pview", root), r.conformer, () => {});

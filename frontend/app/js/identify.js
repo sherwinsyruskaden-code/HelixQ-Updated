@@ -1,7 +1,7 @@
 // Custom-protein identification: what the server found, how sure it is, and what happens next.
 import { esc, nf } from "./charts.js";
 import { api } from "./live.js";
-import { basisBadge, variantPanel, blastPanel, mountBlast } from "./panels.js";
+import { basisBadge, variantPanel, blastPanel, mountBlast, externalNote, mountExternalNote } from "./panels.js";
 
 const MASS = { A: 71.079, R: 156.188, N: 114.104, D: 115.089, C: 103.145, E: 129.116, Q: 128.131, G: 57.052, H: 137.141, I: 113.160, L: 113.160, K: 128.174, M: 131.193, F: 147.177, P: 97.117, S: 87.078, T: 101.105, W: 186.213, Y: 163.176, V: 99.133 };
 
@@ -87,9 +87,10 @@ export function renderIdentity(host, r, { again }) {
   const head = t
     ? `<div class="idcard"><b>${esc(t.name)}</b><dl class="facts"><dt>Organism</dt><dd>${esc(t.organism)}</dd><dt>UniProt</dt><dd>${esc(t.accession)}${t.chembl ? " &middot; ChEMBL " + esc(t.chembl) : ""}</dd><dt>Sequence</dt><dd>${t.length} residues &middot; ${(t.profile.mass_kda ?? 0).toFixed(1)} kDa</dd></dl></div>`
     : "";
-  host.innerHTML = `${r.problem ? `<p class="msg bad">${esc(r.problem)}</p>` : ""}${head}${matchPanel(r)}${variantPanel(r.match)}${warns.length ? `<ul class="checks">${[...new Set(warns)].map((w) => `<li>Note: ${esc(w)}</li>`).join("")}</ul>` : ""}${candidatePanel(r)}${t ? supportPanel(t) : r.support ? `<p class="msg bad"><b>${esc(r.support.label)}.</b> ${esc(r.support.summary)}</p>` : ""}`;
+  host.innerHTML = `${r.problem ? `<p class="msg bad">${esc(r.problem)}</p>` : ""}${head}${matchPanel(r)}${variantPanel(r.match)}${warns.length ? `<ul class="checks">${[...new Set(warns)].map((w) => `<li>Note: ${esc(w)}</li>`).join("")}</ul>` : ""}${candidatePanel(r)}${t ? supportPanel(t) + (t.key ? externalNote() : "") : r.support ? `<p class="msg bad"><b>${esc(r.support.label)}.</b> ${esc(r.support.summary)}</p>` : ""}`;
   for (const b of host.querySelectorAll(".pickt")) b.addEventListener("click", () => again(b.dataset.id));
   mountBlast(host, () => again(null));
+  if (t && t.key) mountExternalNote(host, t.key);
 }
 
 /** Call identify, follow a background similarity search if one starts, and return the final card. */
