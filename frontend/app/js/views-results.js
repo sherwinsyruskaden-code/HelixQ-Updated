@@ -42,25 +42,13 @@ export function results(t) {
   <div class="exportbar rv" data-io style="margin-top:22px"><button class="btn btn--sm" id="expCsv" type="button">Download CSV</button><button class="btn btn--sm btn--ghost" id="expJson" type="button">Download JSON</button><a class="btn btn--sm btn--ghost" href="#/methods/guide">How to read these results</a></div>
 </section>
 
-<section class="sec" data-toc="Shortlist optimiser" id="optimiser" style="padding-top:clamp(40px,6vw,80px)">
-  <div class="runhead"><span><b>&sect;&thinsp;2</b>&nbsp; Shortlist optimiser</span><span>QUBO</span></div>
-  <h2 class="h2 split">How varied should <em>the list be?</em></h2>
-  <div class="opt g">
-    <div style="grid-column:1/6" id="optCtl">
-      ${[["k", "Shortlist size", 3, 20, 1, "How many compounds are chosen."], ["kappa", "Uncertainty weight", 0, 3, 0.1, "Before the optimiser runs, each score is the predicted value minus this number times the disagreement between the five models. Higher values favour compounds the models agree on. It does not affect the similarity penalty."], ["lam", "Similarity penalty", 0, 4, 0.1, "How strongly two similar compounds are penalised for being chosen together. Zero gives the plain top scores."], ["tau", "Similarity threshold", 0.1, 0.8, 0.05, "Pairs less similar than this are not penalised."]].map(([id, lab, lo, hi, st, hint]) => `<label class="sl"><span>${lab}</span><output id="o_${id}" class="num"></output><input type="range" id="s_${id}" min="${lo}" max="${hi}" step="${st}"><small class="hint">${hint}</small></label>`).join("")}
-      <div class="exportbar" style="margin-top:14px"><button class="btn" id="optGo" type="button">Run the optimiser ${arrow}</button><button class="btn btn--ghost btn--sm" id="optReset" type="button">Reset to the saved weights</button></div>
-      <p class="msg" id="optMsg" role="status"></p>
-    </div>
-    <div style="grid-column:7/-1" id="optOut" aria-live="polite"></div>
-  </div>
-</section>
 <section class="sec" data-toc="All ten at a glance" id="glance" style="padding-top:clamp(40px,6vw,80px)">
-  <div class="runhead"><span><b>&sect;&thinsp;3</b>&nbsp; At a glance</span><span>Fig. 1</span></div>
+  <div class="runhead"><span><b>&sect;&thinsp;2</b>&nbsp; At a glance</span><span>Fig. 1</span></div>
   <figure class="fig rv" data-io>${dumbbell(t)}${dumbbellLegend}<figcaption class="fig__cap"><b>Fig. 1</b><span>Model estimate (diamond) with its 90&nbsp;% prediction interval (bar) for the ${t.candidates.length} shortlisted candidates. Select a row to open the entry.</span></figcaption></figure>
 </section>
 
 <section class="sec" data-toc="The entries" id="entries" style="padding-top:clamp(40px,6vw,80px)">
-  <div class="runhead"><span><b>&sect;&thinsp;4</b>&nbsp; Table of entries</span><span>Tick two to four to set them side by side</span></div>
+  <div class="runhead"><span><b>&sect;&thinsp;3</b>&nbsp; Table of entries</span><span>Tick two to four to set them side by side</span></div>
   <ol class="toc">${t.candidates.map((c, i) => { const w = warn(c); return `
     <li class="entry rv" data-io style="--d:${Math.min(i, 3)}">
       <div class="entry__rank num">${c.rank}<small>of ${t.candidates.length}</small></div>
@@ -78,6 +66,18 @@ export function results(t) {
   <p class="note" style="margin-top:24px"><b>Reading the tags.</b> &ldquo;Not found in checked databases&rdquo; is weaker than being new. &ldquo;Passed structure rules&rdquo; means no hard rejection; it is not a synthesis route.</p>
 </section>
 
+<section class="sec" data-toc="Shortlist optimiser" id="optimiser" style="padding-top:clamp(40px,6vw,80px)">
+  <div class="runhead"><span><b>&sect;&thinsp;4</b>&nbsp; Shortlist optimiser</span><span>QUBO</span></div>
+  <h2 class="h2 split">How varied should <em>the list be?</em></h2>
+  <div class="opt g">
+    <div style="grid-column:1/6" id="optCtl">
+      ${[["k", "Shortlist size", 3, 20, 1, "How many compounds are chosen."], ["kappa", "Uncertainty weight", 0, 3, 0.1, "Before the optimiser runs, each score is the predicted value minus this number times the disagreement between the five models. Higher values favour compounds the models agree on. It does not affect the similarity penalty."], ["lam", "Similarity penalty", 0, 4, 0.1, "How strongly two similar compounds are penalised for being chosen together. Zero gives the plain top scores."], ["tau", "Similarity threshold", 0.1, 0.8, 0.05, "Pairs less similar than this are not penalised."]].map(([id, lab, lo, hi, st, hint]) => `<label class="sl"><span>${lab}</span><output id="o_${id}" class="num"></output><input type="range" id="s_${id}" min="${lo}" max="${hi}" step="${st}"><small class="hint">${hint}</small></label>`).join("")}
+      <div class="exportbar" style="margin-top:14px"><button class="btn" id="optGo" type="button">Run the optimiser ${arrow}</button><button class="btn btn--ghost btn--sm" id="optReset" type="button">Reset to the saved weights</button></div>
+      <p class="msg" id="optMsg" role="status"></p>
+    </div>
+    <div style="grid-column:7/-1" id="optOut" aria-live="polite"></div>
+  </div>
+</section>
 ${reviewPanel()}
 
 ${modelsPanel()}
