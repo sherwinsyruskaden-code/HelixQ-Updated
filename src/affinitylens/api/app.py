@@ -17,7 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from affinitylens.api import service
-from affinitylens.discovery import blastjobs, pipeline, rank, review, sources
+from affinitylens.discovery import blastjobs, feedback, pipeline, rank, retrain, review, sources
 from affinitylens.discovery.sources import ROOT
 
 
@@ -71,6 +71,28 @@ class RerankIn(BaseModel):
 class RecheckIn(BaseModel):
     mode: str = Field(default="retry", pattern="^(retry|more)$")
     limit: int = Field(default=60, ge=1, le=120)
+
+
+class CsvIn(BaseModel):
+    text: str = Field(max_length=2_100_000)
+    dry_run: bool = False
+
+
+class ConfirmIn(BaseModel):
+    confirm: bool = False
+
+
+def _key(key: str) -> str:
+    if not re.fullmatch(KEY, key):
+        raise HTTPException(404, "No such target")
+    return key
+
+
+def _guard(fn, *args, **kw):
+    try:
+        return fn(*args, **kw)
+    except (feedback.FeedbackError, retrain.RetrainError, ValueError) as exc:
+        raise HTTPException(409, str(exc)) from exc
 
 
 class ReviewIn(BaseModel):
@@ -226,6 +248,51 @@ def external_post(key: str) -> dict:
         return service.external_start(key)
     except ValueError as exc:
         raise HTTPException(409, str(exc)) from exc
+
+
+@app.get("/api/targets/{key}/feedback")
+def feedback_get(key: str) -> dict:
+    return _guard(service.feedback_get, _key(key))
+
+
+@app.post("/api/targets/{key}/feedback/import")
+def feedback_import(key: str, body: CsvIn) -> dict:
+    return _guard(feedback.import_csv, _key(key), body.text, dry_run=body.dry_run)
+
+
+@app.post("/api/runs/{name}/review/{n}/submit")
+def feedback_review(name: str, n: int) -> dict:
+    return _guard(service.feedback_submit_review, _run(name), n)
+
+
+@app.post("/api/targets/{key}/retrain")
+def retrain_start(key: str) -> dict:
+    return _guard(retrain.start, _key(key))
+
+
+@app.get("/api/targets/{key}/retrain")
+def retrain_status(key: str) -> dict:
+    return _guard(retrain.status, _key(key))
+
+
+@app.get("/api/targets/{key}/models")
+def models_get(key: str) -> dict:
+    return _guard(retrain.models, _key(key))
+
+
+@app.post("/api/targets/{key}/models/candidates/{cid}/promote")
+def models_promote(key: str, cid: str, body: ConfirmIn) -> dict:
+    return _guard(retrain.promote, _key(key), cid, confirm=body.confirm)
+
+
+@app.post("/api/targets/{key}/models/candidates/{cid}/discard")
+def models_discard(key: str, cid: str) -> dict:
+    return _guard(retrain.discard, _key(key), cid)
+
+
+@app.post("/api/targets/{key}/models/versions/{version}/rollback")
+def models_rollback(key: str, version: str, body: ConfirmIn) -> dict:
+    return _guard(retrain.rollback, _key(key), version, confirm=body.confirm)
 
 
 @app.post("/api/runs/{name}/rerank")

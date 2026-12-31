@@ -22,10 +22,12 @@ from affinitylens.discovery import (
     chemcheck,
     evidence,
     external,
+    feedback,
     pipeline,
     protein,
     rank,
     resolve,
+    retrain,
     review,
     sources,
     structures,
@@ -412,6 +414,20 @@ def external_start(key: str) -> dict[str, Any]:
 
         threading.Thread(target=work, daemon=True).start()
     return external_get(key)
+
+
+def feedback_get(key: str) -> dict[str, Any]:
+    return feedback.summary(key) | {"retrain": retrain.status(key), "models": retrain.models(key)}
+
+
+def feedback_submit_review(run: Path, n: int) -> dict[str, Any]:
+    """Send the numeric values recorded in a review round to the measurement store (explicit)."""
+    doc = review_get(run)
+    rnd = next((r for r in doc["rounds"] if r["n"] == n), None)
+    if rnd is None:
+        raise ValueError(f"There is no round {n}.")
+    key = _meta(run)["target"]
+    return feedback.submit_review(key, run.name, n, rnd["items"]) | {"target": key}
 
 
 _nworkers: dict[str, threading.Thread] = {}
