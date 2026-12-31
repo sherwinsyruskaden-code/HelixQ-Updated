@@ -3,7 +3,7 @@ import { state, saveSel, setTarget, $, $$, arrow, download } from "./core.js";
 import { api, reloadData } from "./live.js";
 import { reviewPanel, mountReview } from "./review.js";
 import { provenancePanel } from "./reliability.js";
-import { basisBadge, noveltyTag, noveltyPanel, externalPanel, modelsPanel, mountNovelty, mountExternal, mountModels } from "./panels.js";
+import { basisBadge, noveltyTag, noveltyPanel, externalPanel, externalNote, modelsPanel, mountNovelty, mountExternal, mountExternalNote, mountModels } from "./panels.js";
 import { fitMols } from "./core.js";
 
 const csvCell = (v) => { const s = Array.isArray(v) ? v.join("; ") : String(v ?? ""); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
@@ -38,6 +38,7 @@ export function results(t) {
     <aside class="margin rv" data-io style="grid-column:10/-1;align-self:end"><p><span class="n">1</span><b>Model quality.</b> Spearman ${f2(m.spearman)} [${f2(m.spearman_ci[0])}, ${f2(m.spearman_ci[1])}], RMSE ${f2(m.rmse)}. ${m.beats_nearest_neighbour ? "Better than" : "Not better than"} a nearest-neighbour baseline (RMSE ${f2(m.rmse_nearest_neighbour_baseline)}).</p><p><span class="n">2</span>Estimates are for binding strength against this one protein. They are not evidence of efficacy.</p></aside>
   </div>
   <p class="msg ${t.support.tier === 'validated' ? 'ok' : 'bad'}" style="margin-top:22px">${basisBadge(t.support)} <b>${esc(t.support.label)}.</b> ${esc(t.support.summary)} ${t.support.checks.filter((c) => c.warn).map((c) => esc(c.detail)).join(" ")}</p>
+  ${externalNote()}
   ${provenancePanel(t.support, t.unit)}
   <div class="exportbar rv" data-io style="margin-top:22px"><button class="btn btn--sm" id="expCsv" type="button">Download CSV</button><button class="btn btn--sm btn--ghost" id="expJson" type="button">Download JSON</button><a class="btn btn--sm btn--ghost" href="#/methods/guide">How to read these results</a></div>
 </section>
@@ -90,6 +91,7 @@ ${noveltyPanel()}
 
   function mount(root) {
     mountReview(root, t);
+    mountExternalNote(root, t);
     $$(".tabs button", root).forEach((b) => b.addEventListener("click", () => { location.hash = `#/results/${b.dataset.k}`; }));
     const stops = [mountNovelty(root, t), mountExternal(root, t), mountModels(root, t)];
     $("#expCsv", root).addEventListener("click", () => exportData(t, "csv"));

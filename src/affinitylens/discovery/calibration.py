@@ -181,6 +181,15 @@ def run(key: str, *, splits: int = SPLITS) -> dict[str, Any]:
             },
         )
     recs = rep["records"]
+    if len(recs) < int(rep.get("n") or 0):
+        return _store(
+            key,
+            {
+                "target": key,
+                "status": "unavailable",
+                "reason": f"Only {len(recs)} of the {rep['n']} independent records are stored, so an analysis of them would not describe the validation. Run the independent validation again.",
+            },
+        )
     groups = publication_groups([r.get("publications") or [] for r in recs])
     n_groups = len(np.unique(groups))
     model = targetmodel.load(key)

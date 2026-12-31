@@ -99,3 +99,12 @@ def test_enough_independent_publications_give_a_stored_experiment(tmp_path, monk
     assert any("No model has been changed" in s for s in out["limits"])
     assert out["results"]["splits_used"] == 20
     assert calibration.run("nothing")["status"] == "unavailable"
+
+
+def test_a_truncated_record_list_is_refused(tmp_path, monkeypatch) -> None:
+    _store(tmp_path, monkeypatch, [i % 30 for i in range(300)])
+    doc = json.loads((tmp_path / "t.external.json").read_text())
+    doc["n"] = 5000  # the validation counted more compounds than were stored
+    (tmp_path / "t.external.json").write_text(json.dumps(doc))
+    out = calibration.run("t", splits=5)
+    assert out["status"] == "unavailable" and "5000" in out["reason"]

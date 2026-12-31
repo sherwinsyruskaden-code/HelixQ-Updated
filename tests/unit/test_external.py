@@ -278,16 +278,51 @@ def test_target_documents_refuses_an_incomplete_list(monkeypatch, tmp_path) -> N
         external.target_documents("CHEMBL8")
 
 
+def _docs_pages(total, per_page, rows):
+    def get_json(url, params=None, **kw):
+        off = params["offset"]
+        return {"documents": rows[off : off + per_page], "page_meta": {"total_count": total}}
+
+    return get_json
+
+
+def test_document_index_reads_every_page_and_maps_both_identifiers(monkeypatch, tmp_path) -> None:
+    rows = [
+        {"document_chembl_id": "D1", "pubmed_id": 1, "doi": "10.1/A"},
+        {"document_chembl_id": "D2", "pubmed_id": None, "doi": "10.1/B"},
+        {"document_chembl_id": "D3", "pubmed_id": 3, "doi": None},
+    ]
+    monkeypatch.setattr(external, "DATA", tmp_path)
+    monkeypatch.setattr(external, "PAGE", 2)
+    monkeypatch.setattr(sources, "get_json", _docs_pages(3, 2, rows))
+    idx = external.document_index()
+    assert idx == {"pmid:1": "D1", "doi:10.1/a": "D1", "doi:10.1/b": "D2", "pmid:3": "D3"}
+    monkeypatch.setattr(sources, "get_json", lambda *a, **k: pytest.fail("cache was not used"))
+    assert external.document_index() == idx
+
+
+def test_document_index_refuses_an_incomplete_list(monkeypatch, tmp_path) -> None:
+    monkeypatch.setattr(external, "DATA", tmp_path)
+    monkeypatch.setattr(external, "PAGE", 2)
+    monkeypatch.setattr(
+        sources, "get_json", _docs_pages(5, 1, [{"document_chembl_id": "D", "pubmed_id": 1}] * 5)
+    )
+    with pytest.raises(sources.SourceError):
+        external.document_index()
+
+
 def test_bulk_overlap_matches_per_publication_rules(monkeypatch) -> None:
     monkeypatch.setattr(external, "target_documents", lambda t, say=None: {"D2"})
     monkeypatch.setattr(
-        external, "_documents_for_pmids", lambda p: ({"1": "D1", "2": "D2", "3": "D3"}, set())
+        external,
+        "document_index",
+        lambda say=None: {"pmid:1": "D1", "pmid:2": "D2", "pmid:3": "D3", "doi:x": "D2"},
     )
     shared, unchecked = external.shared_publications_bulk(
-        ["pmid:1", "pmid:2", "pmid:3", "pmid:4"], "CHEMBL1", {"D1"}, lambda m: None
+        ["pmid:1", "pmid:2", "pmid:3", "pmid:4", "doi:x"], "CHEMBL1", {"D1"}, lambda m: None
     )
     # D1 is training data, D2 has target data, D3 has none, pmid:4 is not in ChEMBL at all
-    assert shared == {"pmid:1", "pmid:2"} and unchecked == set()
+    assert shared == {"pmid:1", "pmid:2", "doi:x"} and unchecked == set()
 
 
 def test_bulk_overlap_falls_back_and_never_assumes_independence(monkeypatch) -> None:
@@ -303,59 +338,3 @@ def test_bulk_overlap_falls_back_and_never_assumes_independence(monkeypatch) -> 
     assert external.shared_publications_bulk(["pmid:1"], None, set(), lambda m: None)[1] == {
         "pmid:1"
     }
-
-
-def test_accession_comes_from_report_then_demo_definition_then_key() -> None:
-    assert external._accession("x", {"accession": "P12345"}) == "P12345"
-    assert external._accession("cancer_egfr", {}) == "P00533"
-    assert external._accession("p24941", {}) == "P24941"
-    assert external._accession("something_else", {}) is None
-
-
-def test_polyprotein_entries_are_refused_because_bindingdb_cannot_split_chains(
-    monkeypatch, tmp_path
-) -> None:
-    from affinitylens.discovery import targets
-
-    monkeypatch.setattr(targets, "fetch_uniprot", lambda acc: {"features": [{"type": "Chain"}] * 3})
-    assert "cut into 3 mature proteins" in external._multi_chain("P04585")
-    monkeypatch.setattr(
-        targets, "fetch_uniprot", lambda acc: {"features": [{"type": "Chain"}, {"type": "Domain"}]}
-    )
-    assert external._multi_chain("P00533") is None
-
-    def down(acc):
-        raise targets.SequenceError("offline")
-
-    monkeypatch.setattr(targets, "fetch_uniprot", down)
-    assert "could not be read" in external._multi_chain("P00533")  # unknown is never assumed fine
-
-
-def test_a_failed_batch_is_rechecked_one_by_one(monkeypatch) -> None:
-    monkeypatch.setattr(external, "target_documents", lambda t, say=None: {"D2"})
-    monkeypatch.setattr(external, "_documents_for_pmids", lambda p: ({"1": "D1"}, {"2", "3"}))
-    singles = {"pmid:2": "D2", "pmid:3": None}
-    monkeypatch.setattr(external, "_chembl_document", lambda pub: singles[pub])
-    monkeypatch.setattr(external, "_chembl_has_target_data", lambda doc, tgt: doc == "D2")
-    shared, unchecked = external.shared_publications_bulk(
-        ["pmid:1", "pmid:2", "pmid:3"], "CHEMBL1", {"D1"}, lambda m: None
-    )
-    assert shared == {"pmid:1", "pmid:2"} and unchecked == set()
-
-
-def test_documents_for_pmids_reports_a_failed_batch_instead_of_guessing(monkeypatch) -> None:
-    calls = []
-
-    def fake(url, params=None, **kw):
-        calls.append(params["pubmed_id__in"])
-        if len(calls) == 1:
-            raise sources.SourceError("504")
-        return {
-            "documents": [{"document_chembl_id": "D9", "pubmed_id": 99}],
-            "page_meta": {"next": None},
-        }
-
-    monkeypatch.setattr(external, "BATCH", 2)
-    monkeypatch.setattr(sources, "get_json", fake)
-    found, failed = external._documents_for_pmids(["1", "2", "99"])
-    assert failed == {"1", "2"} and found == {"99": "D9"}

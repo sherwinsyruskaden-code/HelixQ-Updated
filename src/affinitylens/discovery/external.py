@@ -44,6 +44,7 @@ DATA = sources.ROOT / "data" / "processed" / "targets"
 MIN_LIMITED, MIN_FULL, MIN_SCAFFOLDS = 10, 50, 15
 PASS_SPEARMAN_LOWER = 0.30  # same bar as the internal rule
 MAX_PUBLICATIONS = 600
+MAX_STORED_RECORDS = 50_000  # every independent compound is stored; the cap only guards file size
 STATUS_LABEL = {
     "independently_validated": "Independently validated",
     "limited_external_evidence": "Limited external evidence",
@@ -147,7 +148,6 @@ def shared_publications(
 
 TARGET_DOCS_MAX_AGE_DAYS = 30
 PAGE = 1000
-BATCH = 20
 
 
 def target_documents(
@@ -202,70 +202,74 @@ def target_documents(
     return docs
 
 
-def _documents_for_pmids(pmids: list[str]) -> tuple[dict[str, str], set[str]]:
-    """(PubMed id to ChEMBL document id, PubMed ids whose batch failed), one request per batch.
+def document_index(*, say: Callable[[str], None] = lambda m: None) -> dict[str, str]:
+    """Publication key (``pmid:N`` or ``doi:x``) to ChEMBL document id, for every ChEMBL document.
 
-    A batch that ChEMBL cannot answer is returned as failed so those publications can be checked
-    one by one; nothing is inferred from it.
+    Read by plain pagination (about a hundred pages), complete or not at all, cached for 30 days and
+    shared by every target. Raises SourceError when the list cannot be completed.
     """
-    out: dict[str, str] = {}
-    failed: set[str] = set()
-    for i in range(0, len(pmids), BATCH):
-        part = pmids[i : i + BATCH]
-        try:
-            js = sources.get_json(
-                f"{CHEMBL}/document.json",
-                {
-                    "pubmed_id__in": ",".join(part),
-                    "only": "document_chembl_id,pubmed_id",
-                    "limit": 1000,
-                },
-                pause=0.3,
-            )
-            if (js.get("page_meta") or {}).get("next"):
-                raise sources.SourceError("ChEMBL document answer was truncated")
-        except sources.SourceError:
-            failed.update(part)
-            continue
-        for d in js.get("documents") or []:
-            if d.get("pubmed_id") is not None:
-                out[str(d["pubmed_id"])] = d["document_chembl_id"]
-    return out, failed
+    cache = DATA / "chembl_document_index.json"
+    try:
+        c = json.loads(cache.read_text(encoding="utf8"))
+        age = (dt.datetime.now(dt.UTC) - dt.datetime.fromisoformat(c["fetched"])).days
+        if age <= TARGET_DOCS_MAX_AGE_DAYS and c.get("complete"):
+            return dict(c["index"])
+    except (OSError, ValueError, KeyError, json.JSONDecodeError):
+        pass
+    index: dict[str, str] = {}
+    offset, total, seen = 0, None, 0
+    while total is None or offset < total:
+        js = sources.get_json(
+            f"{CHEMBL}/document.json",
+            {"only": "document_chembl_id,pubmed_id,doi", "limit": PAGE, "offset": offset},
+            pause=0.3,
+            cache=False,
+        )
+        total = int((js.get("page_meta") or {}).get("total_count") or 0)
+        rows = js.get("documents") or []
+        if not rows and offset < total:
+            raise sources.SourceError("ChEMBL returned an empty page before the end of the list")
+        seen += len(rows)
+        for d in rows:
+            doc = d.get("document_chembl_id")
+            if doc and d.get("pubmed_id") is not None:
+                index[f"pmid:{d['pubmed_id']}"] = doc
+            if doc and d.get("doi"):
+                index[f"doi:{str(d['doi']).strip().lower()}"] = doc
+        offset += PAGE
+        say(f"Reading the ChEMBL document list ({min(offset, total)} of {total})")
+    if seen != total:
+        raise sources.SourceError(f"read {seen} of {total} ChEMBL documents")
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    cache.write_text(
+        json.dumps({"fetched": dt.datetime.now(dt.UTC).isoformat(), "complete": True,
+                    "documents": total, "index": index}),
+        encoding="utf8",
+    )  # fmt: skip
+    return index
 
 
 def shared_publications_bulk(
     pubs: list[str], chembl_target: str | None, training_docs: set[str], say: Callable[[str], None]
 ) -> tuple[set[str], set[str]]:
-    """Same answer as shared_publications with about 1 request per 40 publications.
+    """Same answer as shared_publications from two complete, cached ChEMBL lists.
 
     A publication is shared when its ChEMBL document is in the training data or has any assay on
-    the target. A failure falls back to the slower per-publication check, which never assumes
+    the target. A publication ChEMBL does not hold cannot be in the training data. If either list
+    cannot be completed, the slower per-publication check runs instead; it never assumes
     independence for a publication it could not check.
     """
     if not chembl_target:
         return set(), set(pubs)
     try:
         target_docs = target_documents(chembl_target, say=say)
-        pmids = [p.split(":", 1)[1] for p in pubs if p.startswith("pmid:")]
-        say(f"Looking up {len(pmids)} publications in ChEMBL")
-        found, failed = _documents_for_pmids(pmids)
-        doc_of = {f"pmid:{k}": v for k, v in found.items()}
-        failed_pubs = {f"pmid:{k}" for k in failed}
+        index = document_index(say=say)
     except sources.SourceError as exc:
         say(f"Bulk lookup failed ({exc}); checking publications one by one")
         return shared_publications(pubs, chembl_target, training_docs, say)
-    shared: set[str] = set()
-    rest: list[str] = []
-    for pub in pubs:
-        if pub.startswith("pmid:") and pub not in failed_pubs:
-            doc = doc_of.get(pub)
-            if doc is not None and (doc in training_docs or doc in target_docs):
-                shared.add(pub)  # a publication ChEMBL does not hold cannot be in the training data
-        else:
-            rest.append(pub)  # DOI-only publications and failed batches: one at a time
-    if rest:
-        more, unchecked = shared_publications(rest, chembl_target, training_docs, say)
-        return shared | more, unchecked
+    shared = {
+        p for p in pubs if (doc := index.get(p)) is not None and (doc in training_docs or doc in target_docs)
+    }  # fmt: skip
     return shared, set()
 
 
@@ -533,7 +537,7 @@ def validate(
         {"smiles": r.smiles, "measured": round(float(r.pact), 2), "predicted": round(float(pp), 2), "publications": r.publications[:3]}
         for r, pp in zip(g.itertuples(), p, strict=True)
     ]  # fmt: skip
-    return _store(key, base | {"status": status, "label": STATUS_LABEL[status], "verdict": verdict, "scaffold_groups": scaf, "metrics": m, "records": recs[:2000], "external_sha256": hashlib.sha256("".join(sorted(g.inchikey)).encode()).hexdigest()})  # fmt: skip
+    return _store(key, base | {"status": status, "label": STATUS_LABEL[status], "verdict": verdict, "scaffold_groups": scaf, "metrics": m, "records": recs[:MAX_STORED_RECORDS], "external_sha256": hashlib.sha256("".join(sorted(g.inchikey)).encode()).hexdigest()})  # fmt: skip
 
 
 def _nn_baseline(train: pd.DataFrame, smiles: list[str]) -> np.ndarray:
