@@ -12,7 +12,7 @@ Every number in `docs/` is produced by code in this repository from the outputs 
 `reports/` or `runs/`. This is a research benchmark, not a tool for decisions about real
 compounds.
 
-## Discovery platform (branch `feature/discovery-platform`)
+## Discovery platform
 
 The app now starts from a **target protein** instead of a benchmark table: pick a disease
 demonstration (COVID-19 Mpro, EGFR, HIV-1 protease, acetylcholinesterase), enter a sequence, or load a
@@ -30,6 +30,21 @@ measured potency, with a 90 % prediction interval. Candidates are made by recomb
 actives (BRICS) and checked for validity and structural alerts. The final ten are chosen by an exact
 classical solver (mixed-integer linear programming) for a QUBO that trades predicted potency against
 structural similarity; no quantum hardware is used and no quantum advantage is claimed.
+
+**Independent validation results (BindingDB, measurements from other publications, models untouched).**
+
+| Target | Result |
+|---|---|
+| BACE1 | Spearman 0.80, R² 0.59, 90 % intervals covered 84 % (nominal 90 %). 66 % of the records come from one publication. |
+| CA2 | Spearman 0.63; weak independent evidence, intervals covered 74 %. Heavily concentrated in a few publications. |
+| AChE | Spearman 0.49, R² −0.67; weak independent evidence, intervals covered 56 %. |
+| CDK2 | Spearman 0.38; narrowly meets the validation threshold (0.30). |
+| EGFR | Spearman 0.21; **failed** independent validation. Predictions are exploratory. |
+| HIV-1 protease, SARS-CoV-2 Mpro | Not independently validated: their UniProt entries are polyproteins and the records cannot be separated by chain. |
+
+No successful live NCBI BLAST similarity result was obtained during recorded testing because of
+external-service delays. Novelty lookup covers only a limited number of candidates per run. The platform
+predicts target-specific activity, not efficacy, toxicity, selectivity or clinical success.
 
 **What it cannot establish.** It does not show that a molecule binds, is active in cells or people, can be
 made, or is safe. A model trained for one protein says nothing about another; there is no cross-protein
