@@ -15,6 +15,9 @@ IMPLEMENTED_SUBPACKAGES = [
     "explain",  # Phase 8
     "registry",  # Phase 9
     "infer",  # Phase 9
+    "optimize",  # v2 Phase 7
+    "ui",  # v2 Phase 9
+    "discovery",  # v3
 ]
 
 PLANNED_SUBPACKAGES = []

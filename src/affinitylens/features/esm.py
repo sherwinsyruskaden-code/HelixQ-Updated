@@ -85,7 +85,9 @@ def _load_encoder(model_dir: Path) -> Encoder:
     import torch
     from transformers import AutoTokenizer, EsmModel
 
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    from affinitylens.device import get_device
+
+    device = get_device()
     dtype = torch.float16 if device.type == "cuda" else torch.float32
     tokenizer = AutoTokenizer.from_pretrained(str(model_dir), local_files_only=True)
     model = EsmModel.from_pretrained(
@@ -102,6 +104,22 @@ def _load_encoder(model_dir: Path) -> Encoder:
     return encode
 
 
+_ENCODERS: dict[tuple[str, str], Encoder] = {}
+
+
+def cached_encoder(model_dir: Path) -> Encoder:
+    """One resident encoder per (weights, device); a device change drops the old one first."""
+    from affinitylens import device as dev
+    from affinitylens.device import get_device
+
+    key = (str(model_dir), str(get_device()))
+    if key not in _ENCODERS:
+        _ENCODERS.clear()
+        dev.release()
+        _ENCODERS[key] = _load_encoder(model_dir)
+    return _ENCODERS[key]
+
+
 def esm2_embeddings(sequences: Sequence[str], spec: EsmSpec = SPECS["esm2_35m"]) -> np.ndarray:
     """One float32 vector (``spec.dim``) per sequence, in order."""
     model_dir = spec.directory
@@ -109,5 +127,5 @@ def esm2_embeddings(sequences: Sequence[str], spec: EsmSpec = SPECS["esm2_35m"])
         raise FileNotFoundError(
             f"{model_dir}/model.safetensors missing; run scripts/fetch_esm2.py {spec.kind}"
         )
-    encode = _load_encoder(model_dir)
+    encode = cached_encoder(model_dir)
     return np.stack([pool_sequence(s, encode) for s in sequences]).astype(np.float32)

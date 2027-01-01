@@ -1,0 +1,178 @@
+{
+  "hardware": {
+    "machine": "Linux-6.6.87.2-microsoft-standard-WSL2-x86_64-with-glibc2.39",
+    "gpu": "NVIDIA GeForce RTX 4060 Laptop GPU",
+    "torch": "2.16.0+cu132",
+    "cuda_runtime": "13.2",
+    "vram_total_mib": 8187
+  },
+  "protocol": "sequential; CPU stage first, each GPU stage starts below 78.0 C; medians of repeated timed runs after untimed warm-up",
+  "telemetry": [
+    {
+      "before": "esm2_35m/cuda",
+      "temperature_c": 55.0,
+      "utilisation_pct": 0.0,
+      "memory_used_mib": 276.0,
+      "memory_total_mib": 8188.0,
+      "power_w": 2.86,
+      "throttle_mask": "0x0000000000000001"
+    },
+    {
+      "after": "esm2_35m/cuda",
+      "temperature_c": 74.0,
+      "utilisation_pct": 43.0,
+      "memory_used_mib": 382.0,
+      "memory_total_mib": 8188.0,
+      "power_w": 52.79,
+      "throttle_mask": "0x0000000000000000"
+    },
+    {
+      "before": "esm2_150m/cuda",
+      "temperature_c": 53.0,
+      "utilisation_pct": 0.0,
+      "memory_used_mib": 393.0,
+      "memory_total_mib": 8188.0,
+      "power_w": 2.79,
+      "throttle_mask": "0x0000000000000001"
+    },
+    {
+      "after": "esm2_150m/cuda",
+      "temperature_c": 84.0,
+      "utilisation_pct": 67.0,
+      "memory_used_mib": 733.0,
+      "memory_total_mib": 8188.0,
+      "power_w": 69.97,
+      "throttle_mask": "0x0000000000000020"
+    },
+    {
+      "before": "twotower_inference/cuda",
+      "temperature_c": 54.0,
+      "utilisation_pct": 0.0,
+      "memory_used_mib": 639.0,
+      "memory_total_mib": 8188.0,
+      "power_w": 3.01,
+      "throttle_mask": "0x0000000000000001"
+    },
+    {
+      "after": "twotower_inference/cuda",
+      "temperature_c": 64.0,
+      "utilisation_pct": 24.0,
+      "memory_used_mib": 897.0,
+      "memory_total_mib": 8188.0,
+      "power_w": 38.6,
+      "throttle_mask": "0x0000000000000000"
+    },
+    {
+      "before": "twotower_training_steps/cuda",
+      "temperature_c": 57.0,
+      "utilisation_pct": 0.0,
+      "memory_used_mib": 703.0,
+      "memory_total_mib": 8188.0,
+      "power_w": 12.39,
+      "throttle_mask": "0x0000000000000001"
+    },
+    {
+      "after": "twotower_training_steps/cuda",
+      "temperature_c": 61.0,
+      "utilisation_pct": 9.0,
+      "memory_used_mib": 737.0,
+      "memory_total_mib": 8188.0,
+      "power_w": 27.31,
+      "throttle_mask": "0x0000000000000001"
+    }
+  ],
+  "results": {
+    "esm2_35m": {
+      "cpu": {
+        "median_s": 12.710615117000089,
+        "min_s": 12.024575378999998,
+        "max_s": 16.26845038800002,
+        "n": 3,
+        "n_sequences": 12,
+        "residues": 13798,
+        "peak_vram_mib": null,
+        "sequences_per_s": 0.9440927830432329
+      },
+      "cuda": {
+        "median_s": 0.3845156580000548,
+        "min_s": 0.3292557269996905,
+        "max_s": 0.6012304430000768,
+        "n": 3,
+        "n_sequences": 12,
+        "residues": 13798,
+        "peak_vram_mib": 83.6708984375,
+        "sequences_per_s": 31.20809192118332
+      },
+      "speedup_cuda_over_cpu": 33.056170412176755
+    },
+    "esm2_150m": {
+      "cpu": {
+        "median_s": 41.31389615499984,
+        "min_s": 38.355592761000025,
+        "max_s": 49.66705646899982,
+        "n": 3,
+        "n_sequences": 12,
+        "residues": 13798,
+        "peak_vram_mib": null,
+        "sequences_per_s": 0.2904591703231977
+      },
+      "cuda": {
+        "median_s": 0.7105808530000104,
+        "min_s": 0.6961124210001799,
+        "max_s": 0.7760081619999255,
+        "n": 3,
+        "n_sequences": 12,
+        "residues": 13798,
+        "peak_vram_mib": 306.99462890625,
+        "sequences_per_s": 16.887592663575223
+      },
+      "speedup_cuda_over_cpu": 58.14102080090699
+    },
+    "twotower_inference": {
+      "cpu": {
+        "median_s": 2.7848181089998434,
+        "min_s": 1.7571381379998456,
+        "max_s": 3.7977783619999173,
+        "n": 5,
+        "rows": 200000,
+        "batch": 8192,
+        "rows_per_s": 71817.97595816024,
+        "peak_vram_mib": null
+      },
+      "cuda": {
+        "median_s": 0.2007500180002353,
+        "min_s": 0.17008540999995603,
+        "max_s": 0.23567163300003813,
+        "n": 5,
+        "rows": 200000,
+        "batch": 8192,
+        "rows_per_s": 996263.9206327024,
+        "peak_vram_mib": 390.6005859375
+      },
+      "speedup_cuda_over_cpu": 13.872069037605662
+    },
+    "twotower_training_steps": {
+      "cpu": {
+        "median_s": 2.2574711140000545,
+        "min_s": 2.0028091369999856,
+        "max_s": 3.0660996890001115,
+        "n": 3,
+        "steps": 60,
+        "batch": 512,
+        "steps_per_s": 26.578413175655168,
+        "peak_vram_mib": null
+      },
+      "cuda": {
+        "median_s": 0.2902469000000565,
+        "min_s": 0.2490233349999471,
+        "max_s": 0.2912568930000816,
+        "n": 3,
+        "steps": 60,
+        "batch": 512,
+        "steps_per_s": 206.72055412129578,
+        "peak_vram_mib": 343.08349609375
+      },
+      "speedup_cuda_over_cpu": 7.777761326648502
+    }
+  }
+}

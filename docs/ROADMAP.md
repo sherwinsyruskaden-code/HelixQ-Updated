@@ -20,9 +20,15 @@ never moved or deleted in this repository; use the `.1` tags.
 
 ## Deferred, untested or out of scope
 
-* **QUBO / quantum optimisation extension:** not started; no claim of quantum advantage is made.
+* **QUBO extension:** done on the v2 branch (`docs/QUBO.md`); no claim of quantum advantage is made.
 * **Stronger or pretrained GNN, edge-aware GNN:** untested hypothesis.
 * **ESM-2 650M:** not tried (150M gave no consistent gain over 35M).
-* **Multiple training seeds and seed-level variance:** not done; one seed (0).
+* **Multiple training seeds:** done for the two-tower in v2 (`docs/V2_RESULTS.md`); other models remain single-seed.
 * **Scaffold sensitivity of KIBA cold-drug optimism, MMseqs2 identity sensitivity:** not analysed.
 * **External validation set:** none.
+
+## v2 (branch `research/v2-development`)
+
+Done: QUBO and solvers, seed study, app redesign, device module, optimiser workspace, occlusion
+attribution, uncertainty and MC-dropout studies. Not done: new architectures, external datasets,
+active learning. Tagged `v2.0-rc1`, not merged to `main`.

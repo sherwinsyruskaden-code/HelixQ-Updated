@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 232 40" width="232" height="40" role="img" aria-label="AffinityLens">
+  <circle cx="17" cy="20" r="13" fill="none" stroke="#E6EDF3" stroke-width="3"/>
+  <circle cx="25" cy="20" r="8" fill="#5CC8C0"/>
+  <circle cx="25" cy="20" r="3" fill="#0E1A24"/>
+  <text x="46" y="27" font-family="Segoe UI Variable Text, Segoe UI, system-ui, Arial, sans-serif" font-size="22" font-weight="650" fill="#E6EDF3" letter-spacing="-0.4">AffinityLens</text>
+</svg>

@@ -1,0 +1,13 @@
+{
+  "lam": 1.0,
+  "tau": 0.4,
+  "kappa": 0.0,
+  "k_fraction": 0.1,
+  "models": [
+    "twotower",
+    "xgb"
+  ],
+  "n_proteins": 25,
+  "pool_cap": 150,
+  "seconds": 309
+}

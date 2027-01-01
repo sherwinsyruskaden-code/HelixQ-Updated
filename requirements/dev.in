@@ -9,6 +9,7 @@ pyyaml>=6.0
 mlflow>=3.0          # experiment tracking, local store only (Phase 3+)
 
 # developer tools
+httpx2>=2          # FastAPI/Starlette TestClient (API tests)
 pytest>=8
 pytest-cov>=5
 hypothesis>=6        # property-based tests (RDKit edge cases, Phase 1+)

@@ -26,7 +26,7 @@ target-version = "py311"
 src = ["src", "tests", "scripts"]
 
 [tool.ruff.lint]
-per-file-ignores = { "tests/**" = ["E501"], "scripts/**" = ["E501"] }
+per-file-ignores = { "tests/**" = ["E501", "PT018"], "scripts/**" = ["E501"], "app/views/**" = ["E501"], "src/affinitylens/ui/*.py" = ["E501"], "src/affinitylens/api/*.py" = ["E501"], "src/affinitylens/discovery/*.py" = ["E501", "N803", "N806"] }
 select = [
     "E", "W",   # pycodestyle
     "F",        # pyflakes
@@ -48,6 +48,7 @@ addopts = "-ra --strict-markers --strict-config"
 markers = [
     "stack: needs the conda-installed scientific stack (rdkit, mmseqs2, xgboost, mlflow)",
     "gpu: needs a CUDA-capable GPU and the optional ml requirements (never runs in CI)",
+    "pubchem_batch: exercises the PubChem batch lookup with a mocked HTTP layer",
     "data: needs the raw Davis/KIBA files in data/raw (never runs in CI; see data/README.md)",
 ]
 filterwarnings = ["error::DeprecationWarning:affinitylens.*"]

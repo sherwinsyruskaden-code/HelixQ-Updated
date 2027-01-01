@@ -111,6 +111,112 @@ class Predictor:
             entry["conformal_empirical_coverage_90"],
         )  # fmt: skip
 
+    def scorers(self, smiles: str, sequence: str, *, drug_known: bool, protein_known: bool):
+        """Ensemble-mean scoring callables for occlusion, plus the context they use.
+
+        Returns ``(info, drug_vec, protein_vec, score_features, score_sequences)``. Nothing here
+        changes the models; it only evaluates them on modified inputs.
+        """
+        smiles, sequence = clean_inputs(smiles, sequence)
+        design = regime_for(drug_known, protein_known)
+        if design not in self.registry[self.dataset]:
+            raise QueryError(f"no trained model for the {design} regime")
+        entry, models = self._ensemble(design)
+        uses_esm = entry["row"].endswith("_esm")
+        drug_vec = np.hstack(
+            [drug_features.morgan_counts([smiles])[0], drug_features.rdkit_descriptors([smiles])[0]]
+        )
+        protein_vec = self._protein_vector(sequence, uses_esm)
+
+        def score_features(drug_mat: np.ndarray, prot_mat: np.ndarray) -> np.ndarray:
+            n = len(drug_mat)
+            frame = pd.DataFrame(
+                {
+                    "drug_id": [f"v{i}" for i in range(n)],
+                    "protein_id": [f"p{i}" for i in range(n)],
+                    "pkd": 0.0,
+                }
+            )
+            feats = PairFeatures(frame, list(frame.drug_id), list(frame.protein_id),
+                                 [drug_mat], [prot_mat])  # fmt: skip
+            task = TaskData(frame, feats, "pkd")
+            idx = np.arange(n)
+            return np.mean([m.predict(task, idx) for m in models], axis=0)
+
+        def score_sequences(seqs) -> np.ndarray:
+            prot = np.vstack([self._protein_vector(q, uses_esm) for q in seqs])
+            return score_features(np.repeat(drug_vec[None, :], len(prot), axis=0), prot)
+
+        info = {"row": entry["row"], "design": design, "uses_esm": uses_esm}
+        return info, drug_vec, protein_vec, score_features, score_sequences
+
+    def predict_many(
+        self,
+        smiles: list[str],
+        sequence: str,
+        *,
+        drug_known: list[bool],
+        protein_known: bool,
+    ) -> tuple[pd.DataFrame, dict[int, str]]:
+        """Score many candidate drugs against one protein.
+
+        Returns ``(table, errors)``: ``table`` has one row per scorable input (``position`` is the
+        index in ``smiles``), ``errors`` maps the position of each rejected input to a message. The
+        protein is embedded once. Each candidate uses the model of its own regime.
+        """
+        if len(smiles) != len(drug_known):
+            raise QueryError("drug_known must have one entry per SMILES")
+        cleaned: dict[int, str] = {}
+        errors: dict[int, str] = {}
+        sequence_clean = ""
+        for pos, smi in enumerate(smiles):
+            try:
+                cleaned[pos], sequence_clean = clean_inputs(smi, sequence)
+            except QueryError as exc:
+                if "protein" in str(exc) or "residue" in str(exc):
+                    raise  # a bad protein invalidates the whole request
+                errors[pos] = str(exc)
+        rows = []
+        for known in (True, False):
+            group = [p for p in cleaned if bool(drug_known[p]) == known]
+            if not group:
+                continue
+            design = regime_for(known, protein_known)
+            if design not in self.registry[self.dataset]:
+                raise QueryError(f"no trained model for the {design} regime")
+            entry, models = self._ensemble(design)
+            smi_group = [cleaned[p] for p in group]
+            drug_vec = np.hstack(
+                [drug_features.morgan_counts(smi_group), drug_features.rdkit_descriptors(smi_group)]
+            )
+            protein_vec = self._protein_vector(sequence_clean, entry["row"].endswith("_esm"))
+            frame = pd.DataFrame(
+                {"drug_id": [f"c{p}" for p in group], "protein_id": "q", "pkd": 0.0}
+            )
+            feats = PairFeatures(
+                frame, [f"c{p}" for p in group], ["q"], [drug_vec], [protein_vec[None, :]]
+            )
+            task = TaskData(frame, feats, "pkd")
+            idx = np.arange(len(group))
+            members = np.vstack([m.predict(task, idx) for m in models])  # (5, n)
+            half = entry["conformal_half_width_90"]
+            for j, p in enumerate(group):
+                value = float(members[:, j].mean())
+                rows.append(
+                    {
+                        "position": p,
+                        "smiles": cleaned[p],
+                        "predicted": value,
+                        "low": value - half,
+                        "high": value + half,
+                        "disagreement": float(members[:, j].std()),
+                        "regime": design,
+                        "model": entry["row"],
+                    }
+                )
+        table = pd.DataFrame(rows).sort_values("position").reset_index(drop=True)
+        return table, errors
+
 
 def _family_of(row: str) -> str:
     base = row.removesuffix("_esm")
