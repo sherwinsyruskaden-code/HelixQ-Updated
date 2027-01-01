@@ -188,7 +188,7 @@ export function mountExternal(root, t) {
 
 // ---- measurements, retraining and model versions ---------------------------------------------
 export const modelsPanel = () => `<section class="sec" data-toc="Measurements and models" id="models" style="padding-top:clamp(30px,5vw,60px)">
-  <div class="runhead"><span>Measurements and models</span><span>Import, retrain, roll back</span></div><div id="mdlOut"><p class="rtxt">Loading…</p></div></section>`;
+  <details id="mdlDetails"><summary class="runhead"><span>Measurements and models</span><span>Import your own lab results, retrain, roll back (optional)</span></summary><div id="mdlOut"><p class="rtxt">Loading…</p></div></details></section>`;
 
 export function mountModels(root, t) {
   const out = $("#mdlOut", root);
